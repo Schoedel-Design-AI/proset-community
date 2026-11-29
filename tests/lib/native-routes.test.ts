@@ -42,7 +42,9 @@ test("dynamic segments are percent-decoded", () => {
 test("static and nested static routes resolve unchanged", () => {
   assert.equal(resolveNativeRoute("/").screen, "index");
   assert.equal(resolveNativeRoute("/thought-threads").screen, "thought-threads");
-  assert.equal(resolveNativeRoute("/music").screen, "music");
+  // CE: the Music Pack is a hosted revenue add-on, so the community edition
+  // registers no music screen and /music must fall through to not-found.
+  assert.equal(resolveNativeRoute("/music").screen, NOT_FOUND_ROUTE);
   const settings = resolveNativeRoute("/settings/account?tab=subscription");
   assert.equal(settings.screen, "settings/account");
   assert.equal(settings.params.tab, "subscription");

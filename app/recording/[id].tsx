@@ -74,7 +74,7 @@ import {
   keyboardTopEdge,
 } from "@/lib/keyboard-reveal";
 import type { SelfServiceModuleState } from "@shared/self-service-modules";
-import { continueThoughtFromRecording, fetchRecordingThreadUsage, deleteThreadWarning } from "@/lib/thought-threads";
+import { promptCloudSyncRequired, isCloudSyncRequiredError, continueThoughtFromRecording, fetchRecordingThreadUsage, deleteThreadWarning } from "@/lib/thought-threads";
 import {
   getFloatingActionBottomOffset,
   RECORDING_DETAIL_ACTION_SIZE,
@@ -3064,6 +3064,10 @@ export default function RecordingDetailScreen() {
         });
       }
     } catch (error) {
+      if (isCloudSyncRequiredError(error)) {
+        promptCloudSyncRequired(t, router.push);
+        return;
+      }
       const message = error instanceof Error ? error.message : "Could not continue this thought.";
       if (Platform.OS === "web") alert(message);
       else Alert.alert("Thought Thread", message);

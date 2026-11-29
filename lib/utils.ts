@@ -32,6 +32,7 @@ export function generateId(): string {
 }
 
 export type ConversionCategory = "writing" | "productivity" | "research" | "academic";
+export type ConversionSubCategory = "research" | "instructor" | "learner";
 
 export const CONVERSION_CATEGORIES: { key: ConversionCategory; labelKey: string }[] = [
   { key: "writing", labelKey: "category.writing" },
@@ -103,6 +104,12 @@ export const CONVERSION_COMPLEXITY_MAP: Record<string, ConversionComplexity> = {
   course_syllabus: "advanced",
   lesson_plan: "intermediate",
   essay_explainer: "intermediate",
+  reference_list: "simple",
+  quiz: "intermediate",
+  study_guide: "intermediate",
+  rubric: "intermediate",
+  flashcards: "simple",
+  discussion_questions: "simple",
 };
 
 export type SubscriptionTier = "free" | "base" | "pro";
@@ -170,7 +177,7 @@ export function isConversionTypeAvailable(type: string, userTier: SubscriptionTi
   return TIER_CONVERSION_TYPES[userTier]?.includes(type) ?? false;
 }
 
-export const CONVERSION_TYPES: { value: string; label: string; icon: string; category: ConversionCategory; module?: ModuleName }[] = [
+export const CONVERSION_TYPES: { value: string; label: string; icon: string; category: ConversionCategory; module?: ModuleName; subCategory?: ConversionSubCategory }[] = [
   // Writing
   { value: "email", label: "Email", icon: "mail", category: "writing" },
   { value: "blog_post", label: "Blog Post", icon: "edit-3", category: "writing" },
@@ -198,19 +205,26 @@ export const CONVERSION_TYPES: { value: string; label: string; icon: string; cat
   { value: "freelancer_time_log", label: "Work Time Log", icon: "clock", category: "productivity" },
   // Research
   { value: "quick_research", label: "Quick Research", icon: "search", category: "research" },
-  { value: "bibliography", label: "Bibliography", icon: "bookmark", category: "research" },
-  { value: "research_questions", label: "Questions", icon: "help-circle", category: "research" },
+  { value: "reference_list", label: "Reference List", icon: "link", category: "research" },
   { value: "prompt", label: "AI Prompt", icon: "zap", category: "research" },
   { value: "white_paper", label: "White Paper", icon: "award", category: "research" },
   { value: "slide_deck", label: "Slide Deck", icon: "monitor", category: "productivity" },
   // Academic Pack
-  { value: "academic_research", label: "Academic Research (Asst.)", icon: "book-open", category: "academic", module: "academic" },
-  { value: "statistics", label: "Statistics", icon: "bar-chart-2", category: "academic", module: "academic" },
-  { value: "argumentative_essay", label: "Argumentative Essay", icon: "edit", category: "academic", module: "academic" },
-  { value: "nonfiction_draft", label: "Non-Fiction Draft", icon: "file-text", category: "academic", module: "academic" },
-  { value: "course_syllabus", label: "Course Syllabus", icon: "clipboard", category: "academic", module: "academic" },
-  { value: "lesson_plan", label: "Lesson Plan", icon: "layout", category: "academic", module: "academic" },
-  { value: "essay_explainer", label: "Essay Explainer", icon: "help-circle", category: "academic", module: "academic" },
+  { value: "academic_research", label: "Academic Research (Asst.)", icon: "book-open", category: "academic", module: "academic", subCategory: "research" },
+  { value: "statistics", label: "Statistics", icon: "bar-chart-2", category: "academic", module: "academic", subCategory: "research" },
+  { value: "argumentative_essay", label: "Argumentative Essay", icon: "edit", category: "academic", module: "academic", subCategory: "research" },
+  { value: "nonfiction_draft", label: "Non-Fiction Draft", icon: "file-text", category: "academic", module: "academic", subCategory: "research" },
+  { value: "course_syllabus", label: "Course Syllabus", icon: "clipboard", category: "academic", module: "academic", subCategory: "instructor" },
+  { value: "lesson_plan", label: "Lesson Plan", icon: "layout", category: "academic", module: "academic", subCategory: "instructor" },
+  { value: "essay_explainer", label: "Essay Explainer", icon: "help-circle", category: "academic", module: "academic", subCategory: "learner" },
+  { value: "bibliography", label: "Bibliography", icon: "bookmark", category: "academic", module: "academic", subCategory: "research" },
+  { value: "research_questions", label: "Research Question Design", icon: "help-circle", category: "academic", module: "academic", subCategory: "research" },
+  { value: "quiz", label: "Quiz", icon: "help-circle", category: "academic", module: "academic", subCategory: "instructor" },
+  { value: "study_guide", label: "Study Guide", icon: "book", category: "academic", module: "academic", subCategory: "learner" },
+  { value: "rubric", label: "Grading Rubric", icon: "grid", category: "academic", module: "academic", subCategory: "instructor" },
+  { value: "flashcards", label: "Flashcards (CSV)", icon: "layers", category: "academic", module: "academic", subCategory: "learner" },
+  { value: "discussion_questions", label: "Discussion Questions", icon: "message-circle", category: "academic", module: "academic", subCategory: "instructor" },
+  // Saint Pack
 ];
 
 export const CITATION_STYLES = [

@@ -257,7 +257,24 @@ function setupRateLimiting(app: express.Application) {
   app.use("/api/auth/forget-password", passwordResetLimiter);
   app.use("/api/auth/reset-password", passwordResetLimiter);
   app.use("/api/auth/resend-verification", verificationResendLimiter);
-  app.use("/api/transcribe", aiLimiter);
+  const verifyEmailLinkLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 20,
+    standardHeaders: "draft-7",
+    legacyHeaders: false,
+    message: { error: "Too many activation attempts from here. Wait a few minutes and open the link again." },
+    keyGenerator: getForwardedIp,
+    skip: (req) => (process.env.NODE_ENV !== "production" && (req.hostname === "localhost" || req.hostname === "127.0.0.1")) || process.env.DISABLE_RATE_LIMIT === "true",
+  });
+  app.use("/api/auth/verify-email-link", verifyEmailLinkLimiter);
+  // NOTE: app.use() prefix-matches, so a prefix mount of the request path
+  // would also count every /verify request against the strict 5-per-15-min
+  // request budget. Method-scoped mounts are exact-path: /verify sees only
+  // the 20/15-min exchange limiter, the request endpoint only the 5/15-min
+  // one.
+  // Transcription is deliberately NOT limited here: the app-level position runs
+  // before requireAuth, so a per-account key is unavailable. It carries its own
+  // per-account burst limiter inside the recordings router instead.
   app.use("/api/convert", aiLimiter);
   app.use("/api/", apiLimiter);
 }
@@ -794,6 +811,33 @@ function configureWebAndLanding(app: express.Application) {
     const webIndexPath = path.join(webDistPath, "index.html");
     const publicDirPath = path.resolve(process.cwd(), "public");
 
+    // Compliance pages served through the SPA shell must not present the
+    // landing marketing title to crawlers / Google Play's data-safety
+    // fetcher (which reads the static HTML without running JS). Serve
+    // route-specific <title> + meta for these routes.
+    const compliancePageMeta: Record<string, { enTitle: string; enDescription: string; esTitle: string; esDescription: string }> = {
+      "/privacy": {
+        enTitle: "Privacy Policy | Proset",
+        enDescription: "How Proset handles your data: what we collect, how we protect it, and your rights.",
+        esTitle: "Política de Privacidad | Proset",
+        esDescription: "Cómo maneja Proset tus datos: qué recopilamos, cómo los protegemos y tus derechos.",
+      },
+      "/refund": {
+        enTitle: "Refund Policy | Proset",
+        enDescription: "How Proset refunds apply based on where you purchased your subscription.",
+        esTitle: "Política de Reembolso | Proset",
+        esDescription: "Cómo aplican los reembolsos de Proset según dónde compraste tu suscripción.",
+      },
+      "/terms": {
+        enTitle: "Terms of Service | Proset",
+        enDescription: "The terms that govern your use of Proset.",
+        esTitle: "Términos del Servicio | Proset",
+        esDescription: "Los términos que rigen tu uso de Proset.",
+      },
+    };
+    const complianceShellCache = new Map<string, string>();
+
+
     app.get("*splat", (req: Request, res: Response, next: NextFunction) => {
       if (!hasWebBuild) {
         return next();
@@ -818,6 +862,42 @@ function configureWebAndLanding(app: express.Application) {
       const indexFile = wantsSpanish
         ? path.join(publicDirPath, "index-es.html")
         : webIndexPath;
+
+      const meta = compliancePageMeta[req.path];
+      if (meta) {
+        const cacheKey = `${req.path}:${wantsSpanish ? "es" : "en"}`;
+        let html = complianceShellCache.get(cacheKey);
+        if (!html) {
+          const title = wantsSpanish ? meta.esTitle : meta.enTitle;
+          const description = wantsSpanish ? meta.esDescription : meta.enDescription;
+          html = fs
+            .readFileSync(indexFile, "utf8")
+            .replace(/<title>[^<]*<\/title>/, `<title>${title}</title>`)
+            .replace(
+              /<meta name="description" content="[^"]*"/,
+              `<meta name="description" content="${description}"`,
+            )
+            .replace(
+              /<meta property="og:title" content="[^"]*"/,
+              `<meta property="og:title" content="${title}"`,
+            )
+            .replace(
+              /<meta property="og:description" content="[^"]*"/,
+              `<meta property="og:description" content="${description}"`,
+            )
+            .replace(
+              /<meta name="twitter:title" content="[^"]*"/,
+              `<meta name="twitter:title" content="${title}"`,
+            )
+            .replace(
+              /<meta name="twitter:description" content="[^"]*"/,
+              `<meta name="twitter:description" content="${description}"`,
+            );
+          complianceShellCache.set(cacheKey, html);
+        }
+        res.type("html").send(html);
+        return;
+      }
 
       return res.sendFile(indexFile);
     });
@@ -959,12 +1039,12 @@ function validateEnvironment(): void {
     `[startup] Transcription routing: ${transcriptionRoutes.map(({ provider }) => provider).join(" → ") || "none"} (latency-first hedged, total budget: ${getTranscriptionTotalTimeoutMs()}ms)`,
   );
 
-  if (hasDedicatedAIProviderConfig("deepseek")) {
+  if (hasDedicatedAIProviderConfig("ollama")) {
     console.log(
-      `[startup] OK: DeepSeek conversion tiering (regular: ${process.env.AI_DEEPSEEK_FLASH_MODEL || "deepseek-flash"}; advanced: ${process.env.AI_DEEPSEEK_PRO_MODEL || "deepseek-flash"})`,
+      `[startup] OK: Ollama Cloud conversion lanes (cheap: ${process.env.AI_OLLAMA_GPT_OSS_20B_MODEL?.trim() || "gpt-oss:20b"} / ${process.env.AI_OLLAMA_GPT_OSS_120B_MODEL?.trim() || "gpt-oss:120b"}; premium: ${process.env.AI_OLLAMA_DEEPSEEK_V4_PRO_MODEL?.trim() || "deepseek-v4-pro"} / ${process.env.AI_OLLAMA_GLM_5_3_MODEL?.trim() || "glm-5.3"} / ${process.env.AI_OLLAMA_KIMI_K3_MODEL?.trim() || "kimi-k3"})`,
     );
   } else {
-    console.warn("[startup] WARN: DeepSeek conversion primary is not configured — conversions will use configured fallbacks");
+    console.warn("[startup] WARN: Ollama Cloud conversion source is not configured — conversions will fail over to the terminal open-lane fallback");
   }
 
   if (missingRequired.length > 0) {
@@ -1309,6 +1389,8 @@ function validateEnvironment(): void {
       await db.execute(sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS two_factor_enabled INTEGER NOT NULL DEFAULT 0`);
       await db.execute(sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS two_factor_secret TEXT`);
       await db.execute(sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS two_factor_backup_codes TEXT`);
+
+
       const colCheck = await db.execute(sql`
         SELECT data_type FROM information_schema.columns 
         WHERE table_name = 'users' AND column_name = 'email_verified'

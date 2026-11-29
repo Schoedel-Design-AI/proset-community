@@ -38,7 +38,7 @@ import FloatingActionHalo from "@/components/FloatingActionHalo";
 import ProfileDropdown, { AVATAR_MENU_ANCHOR_GAP } from "@/components/ProfileDropdown";
 import { useFeedback } from "@/lib/feedback-context";
 import type { Recording } from "@/lib/recordings-context";
-import { createThoughtThread, fetchRecordingThreadUsage, deleteThreadWarning } from "@/lib/thought-threads";
+import { promptCloudSyncRequired, isCloudSyncRequiredError, createThoughtThread, fetchRecordingThreadUsage, deleteThreadWarning } from "@/lib/thought-threads";
 import {
   CORNER_TEXT_ACTION_SIZE,
   getFloatingActionBottomOffset,
@@ -431,6 +431,13 @@ export default function RecordingsScreen() {
         params: { id: detail.thread.id },
       });
     } catch (error) {
+      // The server's authoritative cloud_sync_required answer beats the local
+      // isCloudSyncEnabled flag: send the user to enable sync instead of
+      // surfacing a generic failure.
+      if (isCloudSyncRequiredError(error)) {
+        promptCloudSyncRequired(t, router.push);
+        return;
+      }
       const message = error instanceof Error ? error.message : "Could not create a Thought Thread.";
       if (Platform.OS === "web") alert(message);
       else Alert.alert("Thought Thread", message);

@@ -11,6 +11,7 @@ import {
   checkTranscriptionLimit,
   deductTranscriptionTokens,
   getAllowedFileTypes,
+  getEffectiveFeatureTier,
   getMaxFileImportSize,
   getUserUsageSummary,
   getStorageLimit,
@@ -37,6 +38,10 @@ import {
 } from "../../transcription-routing";
 import { detectSilence, estimateAudioDurationSeconds } from "../../audio-silence";
 import { paragraphizeTranscript } from "@shared/transcript-format";
+import { chargeLocalTranscription, onDeviceTranscriptionGate } from "./local-transcription-usage";
+import { createTranscriptionBurstLimiter } from "../../rate-limits";
+
+const transcriptionBurstLimiter = createTranscriptionBurstLimiter();
 import mediaImportRouter from "./media-router";
 import { createWriteStream } from "node:fs";
 import * as path from "node:path";
@@ -1176,6 +1181,76 @@ router.post("/recordings/:id/transcribe", requireAuth, async (req: Request, res:
       });
     }
     res.status(500).json({ error: "We had trouble transcribing that audio. Please try again." });
+  }
+});
+
+/**
+ * Bill an ON-DEVICE transcription (used after the cloud chain failed twice and
+ * the client fell back to on-device Whisper) at exactly the cloud token rate.
+ * Idempotent per recording: the recording's transcriptSource doubles as the
+ * "already charged" marker, so retries never double-charge.
+ */
+router.post("/recordings/:id/transcribe-local-usage", requireAuth, transcriptionBurstLimiter, async (req: Request, res: Response) => {
+  try {
+    const userId = getRequiredRouteUserId(req);
+    // On-device (cloud-less) transcription is PRO-ONLY: part of "More models +
+    // Pro limits". The route is the server-side backstop behind the client's
+    // capability check; the cloud static path is untouched.
+    const featureTier = await getEffectiveFeatureTier(userId);
+    const localGate = onDeviceTranscriptionGate(featureTier);
+    if (!localGate.allowed) {
+      return res.status(403).json({
+        error: "pro_required",
+        code: localGate.code,
+        message:
+          'On-device transcription is part of "More models" — it unlocks with the $100 or $200 AI Credit pack.',
+      });
+    }
+    const recordingId = getRouteParam(req.params.id, "id");
+    const recording = await storage.getRecording(recordingId, userId);
+    if (!recording) {
+      return res.status(404).json({ error: "We couldn't find that recording. It may have been deleted." });
+    }
+
+    const result = await chargeLocalTranscription({
+      userId,
+      recording,
+      rawDurationSeconds: req.body?.durationSeconds,
+      deps: {
+        checkTranscriptionLimit,
+        deductTranscriptionTokens,
+        updateRecording: (id, ownerId, updates) => storage.updateRecording(id, ownerId, updates),
+        getUserUsageSummary,
+      },
+    });
+
+    switch (result.kind) {
+      case "invalid_duration":
+        return res.status(400).json({
+          error: "invalid_duration",
+          message: "durationSeconds must be a finite number greater than zero.",
+        });
+      case "already_charged":
+        return res.json({ charged: false, alreadyCharged: true });
+      case "limit_exceeded":
+        // Same shape and status as the cloud stored-audio path.
+        return res.status(429).json({
+          error: "insufficient_tokens",
+          message: "You've used your monthly AI Credits. Upgrade for more credits — they reset each month.",
+          cost: result.cost,
+          limitType: "transcription",
+        });
+      case "charged":
+        return res.json({
+          charged: true,
+          tokenCost: result.tokenCost,
+          durationSeconds: result.durationSeconds,
+          usage: result.usage,
+        });
+    }
+  } catch (error: any) {
+    console.error("Local transcription usage error:", error);
+    return res.status(500).json({ error: "We had trouble recording that usage. Please try again." });
   }
 });
 

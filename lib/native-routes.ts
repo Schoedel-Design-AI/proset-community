@@ -36,6 +36,10 @@ export const DYNAMIC_NATIVE_ROUTES: readonly DynamicNativeRoute[] = [
 ];
 
 /** Screen names registered on the native stack, in navigator order. */
+// CE copy: the native route table lists exactly the screens the community
+// edition registers. A screen whose app/ source file is in the CE scrub list
+// (admin, music, force-change-password, settings/ai-config,
+// settings/integrations, and anything added later) has no route here.
 export const NATIVE_ROUTE_NAMES: readonly string[] = [
   "index",
   "login",
@@ -46,26 +50,20 @@ export const NATIVE_ROUTE_NAMES: readonly string[] = [
   "thought-thread/[id]",
   "recording/[id]",
   "files",
-  "music",
   "settings",
   "settings/account",
-  "settings/ai-config",
-  "settings/integrations",
   "settings/preferences",
   "settings/developer",
-  "admin",
   "privacy",
   "refund",
   "documentation",
   "terms",
   "reset-password",
-  "force-change-password",
   "verify-email",
   "mfa-setup",
   "choose-plan",
   "discord/link",
-  NOT_FOUND_ROUTE,
-];
+  NOT_FOUND_ROUTE,];
 
 export interface NativeRouteTarget {
   screen: string;

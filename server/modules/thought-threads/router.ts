@@ -27,6 +27,7 @@ import { storage } from "../../storage";
 import {
   checkConversionLimit,
   getAllowedFileTypes,
+  getEffectiveFeatureTier,
   getMaxFileImportSize,
   getRequiredTierForFileType,
   getStorageLimit,
@@ -1180,17 +1181,18 @@ router.post("/thought-threads/:id/conversion-plan", requireAuth, async (req: Req
     const id = getRouteParam(req.params.id, "id");
     const input = conversionOptionsSchema.pick({ conversionType: true }).parse(req.body);
     const thread = await requireThread(userId, id);
-    const [items, contexts, preferences] = await Promise.all([
+    const [items, contexts, preferences, featureTier] = await Promise.all([
       storage.thoughtThreadItems.getByThread(id, userId),
       storage.thoughtThreadContexts.getByThread(id, userId),
       getUserConversionModelPreferences(userId),
+      getEffectiveFeatureTier(userId),
     ]);
     const sourceItems = (await Promise.all(items.map(async (item) => {
       const recording = await storage.recordings.get(item.recordingId, userId);
       return recording ? { ...item, recording } : null;
     }))).filter((item): item is ThoughtThreadSourceItem => item !== null);
     const assembled = buildThoughtThreadSource(sourceItems, contexts, thread.orderingMode);
-    const routeChain = resolveConversionModelRouteChain(input.conversionType, preferences);
+    const routeChain = resolveConversionModelRouteChain(input.conversionType, preferences, featureTier);
     const typeCheck = await isConversionTypeAllowed(userId, input.conversionType);
     if (!typeCheck.allowed) {
       return res.status(403).json({
@@ -1244,10 +1246,11 @@ router.post("/thought-threads/:id/prepare-conversion", requireAuth, async (req: 
         moduleEnabled: typeCheck.moduleEnabled,
       });
     }
-    const [items, contexts, preferences] = await Promise.all([
+    const [items, contexts, preferences, featureTier] = await Promise.all([
       storage.thoughtThreadItems.getByThread(id, userId),
       storage.thoughtThreadContexts.getByThread(id, userId),
       getUserConversionModelPreferences(userId),
+      getEffectiveFeatureTier(userId),
     ]);
     const sourceItems = (await Promise.all(items.map(async (item) => {
       const recording = await storage.recordings.get(item.recordingId, userId);
@@ -1266,7 +1269,7 @@ router.post("/thought-threads/:id/prepare-conversion", requireAuth, async (req: 
       });
     }
 
-    const routeChain = resolveConversionModelRouteChain(input.conversionType, preferences);
+    const routeChain = resolveConversionModelRouteChain(input.conversionType, preferences, featureTier);
     const modelRoutes = routeChain.routes.map((route) => ({
       ...route,
       inputTokenLimit: getConversionModelInputLimit(route),
@@ -1320,8 +1323,7 @@ router.post("/thought-threads/:id/prepare-conversion", requireAuth, async (req: 
     if (!limitCheck.allowed) {
       return res.status(429).json({
         error: "insufficient_tokens",
-        message: "You've used your monthly AI Credits. Upgrade for more credits — they reset each month.",
-        balance: limitCheck.balance,
+        message: "Add AI Credits to keep converting — you can buy more in Settings.",
       });
     }
     const newRunId = runId();
@@ -1526,8 +1528,7 @@ router.post("/thought-threads/:id/runs/:runId/retry", requireAuth, async (req: R
     if (!limitCheck.allowed) {
       return res.status(429).json({
         error: "insufficient_tokens",
-        message: "You've used your monthly AI Credits. Upgrade for more credits — they reset each month.",
-        balance: limitCheck.balance,
+        message: "Add AI Credits to keep converting — you can buy more in Settings.",
       });
     }
     const nextAttempt = (current.attemptCount || 0) + 1;

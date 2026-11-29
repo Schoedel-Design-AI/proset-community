@@ -455,7 +455,6 @@ const NativeRouterWrapper: React.FC<{ children: React.ReactNode }> = ({ children
         documentation: "documentation",
         terms: "terms",
         "reset-password": "reset-password",
-        "force-change-password": "force-change-password",
         "verify-email": "verify-email",
         "mfa-setup": "mfa-setup",
         "choose-plan": "choose-plan",
@@ -549,7 +548,6 @@ const NativeNotFoundScreen = createNativeScreen(NotFoundScreen);
 
 function getInitialNativeRouteName(user: AuthUser | null): string {
   if (!user) return "login";
-  if (user.forcePasswordChange) return "force-change-password";
   if (!user.emailVerified) return "verify-email";
   if (
     user.emailVerified &&

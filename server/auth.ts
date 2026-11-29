@@ -18,6 +18,9 @@ import {
   getFirebaseTotpEnrollmentStatus,
   useFirebase,
 } from "./firebase-admin";
+import { readEmailActionCode, VERIFY_EMAIL_REQUEST_TYPE } from "./firebase-action-code";
+import { decideVerificationExchange } from "./verify-email-link-policy";
+import { createHash } from "node:crypto";
 
 declare global {
   namespace Express {
@@ -350,6 +353,81 @@ export function setupAuthRoutes(app: IRouter) {
       res.status(500).json({ error: "Something went wrong checking your session." });
     }
   });
+
+  app.post("/api/auth/verify-email-link", async (req: Request, res: Response) => {
+    try {
+      const oobCode = typeof req.body?.oobCode === "string" ? req.body.oobCode.trim() : "";
+      if (!oobCode) {
+        return res.status(400).json({
+          ok: false,
+          code: "MISSING_CODE",
+          error: "That activation link is incomplete. Request a new one.",
+        });
+      }
+      if (!useFirebase || firebaseAuthMode === "legacy") {
+        return res.status(409).json({
+          ok: false,
+          code: "FIREBASE_REQUIRED",
+          error: "Activation links are handled in the app in this environment.",
+        });
+      }
+
+      const read = await readEmailActionCode(oobCode);
+      if (!read.ok) {
+        const invalid = read.code === "INVALID_OR_EXPIRED";
+        return res.status(invalid ? 400 : 503).json({
+          ok: false,
+          code: read.code,
+          error: invalid
+            ? "That activation link has expired or was already used. Request a new one."
+            : "We couldn't check that link just now. Please try again in a moment.",
+        });
+      }
+
+      const user = await storage.users.getByEmail(read.email);
+      const firebaseIdentity = user
+        ? await firebaseAdminAuth.getUser(user.id).catch(() => null)
+        : null;
+
+      const decision = decideVerificationExchange({
+        requestType: read.requestType,
+        hasAccount: Boolean(user),
+        hasFirebaseIdentity: Boolean(firebaseIdentity),
+        expectedRequestType: VERIFY_EMAIL_REQUEST_TYPE,
+      });
+      if (!decision.allow || !user) {
+        const wrongAction = decision.allow === false && decision.code === "WRONG_ACTION_CODE";
+        return res.status(wrongAction ? 400 : 404).json({
+          ok: false,
+          code: wrongAction ? "WRONG_ACTION_CODE" : "NO_ACCOUNT",
+          error: wrongAction
+            ? "That link is for a different action. Open your activation email again."
+            : "We couldn't find an account for that link.",
+        });
+      }
+
+      if (firebaseIdentity?.emailVerified !== true) {
+        await firebaseAdminAuth.updateUser(user.id, { emailVerified: true });
+      }
+      if (user.emailVerified !== 1) {
+        await storage.users.update(user.id, { emailVerified: 1 });
+      }
+
+      const customToken = await firebaseAdminAuth.createCustomToken(user.id);
+      return res.json({ ok: true, email: read.email, customToken });
+    } catch (error: unknown) {
+      console.error(
+        "Verify-email link exchange error:",
+        error instanceof Error ? error.message : String(error),
+      );
+      return res.status(500).json({
+        ok: false,
+        code: "EXCHANGE_FAILED",
+        error: "We couldn't finish activating your account. Open the link again, or request a new one.",
+      });
+    }
+  });
+
 
   app.post("/api/auth/validate-password", passwordValidationLimiter, async (req: Request, res: Response) => {
     try {
@@ -764,6 +842,8 @@ export function setupAuthRoutes(app: IRouter) {
       res.json({ ok: true });
     }
   });
+
+  const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
   app.get("/api/auth/check-reset-token", async (req: Request, res: Response) => {
     try {
