@@ -45,4 +45,13 @@ jobs:
           # billing, no scripts/ce-export tree) — and fails on a NEW failure or on
           # a baselined entry that now passes. A raw run would be permanently red,
           # and a permanently red lane is a lane nobody reads.
-          python3 scripts/verify-tests.py .
+          if [ -f scripts/verify-tests.py ]; then
+            python3 scripts/verify-tests.py .
+          else
+            # Branches cut before the gate shipped (long-lived dependabot PRs).
+            # Say so instead of failing on a missing file; rebasing onto main
+            # picks the gate up.
+            echo "::warning::scripts/verify-tests.py is absent on this branch — rebase onto main to get the CE test gate."
+            files=$(ls tests/lib/*.test.ts tests/server/*.test.ts tests/server/*.test.mjs 2>/dev/null || true)
+            if [ -n "$files" ]; then node --import tsx --test $files; fi
+          fi
