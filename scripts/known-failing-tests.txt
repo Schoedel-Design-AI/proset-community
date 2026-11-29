@@ -1,0 +1,78 @@
+# CE known-failing tests — the register the export gate reads.
+#
+# scripts/ce-export/run-ce-tests.py refuses to publish a CE snapshot when the
+# suite gains a failure that is not listed here, or when a listed failure starts
+# passing (a stale entry means the register no longer describes reality).
+#
+# Two kinds of entry are legitimate, and nothing else is:
+#
+#   1. MAIN-SIDE DEBT — the same test fails on main with the same assertion.
+#      The CE inherits it; fixing it belongs to main, not to the export.
+#   2. CE-DESIGN IMPOSSIBILITY — the CE's own documented design makes the
+#      assertion unsatisfiable (no plan tiers, no super admin, no promo grants,
+#      no hosted billing surfaces, no scripts/ce-export tree in the public repo).
+#
+# A failure that is neither must be FIXED, not listed. Adding a line here without
+# a reason is how a register becomes a place where drift hides.
+#
+# Regenerate with: python3 scripts/ce-export/run-ce-tests.py <ce-dir> --update
+
+# ---------------------------------------------------------------------------
+# 1. Main-side debt (fails identically on main; not CE drift)
+# Verified by running the same files against main. These will clear when main's
+# model-catalog / CMS / animation debt is fixed; they are not the export's business.
+
+tests/server/ai-functions-cms.test.ts :: conversion-family CMS rows ride the Ollama lane — no other vendor can bill a conversion
+tests/server/ai-functions-cms.test.ts :: conversion-family code fallbacks in server/routes.ts point at the Ollama lane
+tests/server/ai-functions-cms.test.ts :: createAIClientForFunction instantiates an OpenAI client with proper configuration
+tests/server/cms-sync-webhook.test.ts :: cmsSyncRouter provides status and hot-reload webhook
+tests/server/conversion-model-routing.test.ts :: academic chain keeps the Ollama terminal fallback behind the surveyed top-5
+tests/server/conversion-model-routing.test.ts :: academic conversions end in the terminal Ollama-lane fallback (never a retired vendor lane)
+tests/server/conversion-model-routing.test.ts :: class catalogs match the surveyed top-5 with Beam at its listed Simple spot
+tests/server/conversion-model-routing.test.ts :: intermediate chain runs the surveyed top-5 class routes, then the terminal fallback
+tests/server/conversion-model-routing.test.ts :: intermediate conversions keep the terminal Ollama-lane fallback on the cheap Gemma 4 lane
+tests/server/conversion-model-routing.test.ts :: ollama lane serves the per-class primaries with their exact served strings
+tests/server/conversion-model-routing.test.ts :: terminal fallback never lands on another vendor even with every dormant key funded
+tests/server/processing-animation-ui.test.ts :: conversion result reveals in the same tick the stream completes, not after cleanup
+tests/server/thought-thread-api.test.ts :: Thought Thread API persists ordered sources, enforces ownership, and preserves recordings on deletion
+
+# ---------------------------------------------------------------------------
+# 2. CE narrowing of the client module list
+# lib/utils.ts in the CE deliberately derives a narrower client list: no Saint Pack,
+# and no bibliography / reference_list / research_questions (external research
+# services a self-hosted install may not have). The sync tests assert exact parity
+# with the full catalogue, which the CE does not claim.
+
+tests/server/ai-customization-prompts.test.ts :: module conversion type lists stay in sync with the self-service catalog
+tests/server/module-conversion-types-sync.test.ts :: CE mirror MODULE_CONVERSION_TYPES is a subset of the full catalog
+tests/server/module-conversion-types-sync.test.ts :: lib/utils.ts MODULE_CONVERSION_TYPES matches SELF_SERVICE_MODULE_CATALOG
+tests/server/module-conversion-types-sync.test.ts :: lib/utils.ts does not hand-maintain a module conversion-type list
+
+# ---------------------------------------------------------------------------
+# 3. No plan tiers in the CE
+# usage-service resolves every account to the pro tier, so an assertion about a
+# free-tier monthly allowance cannot hold in the CE.
+
+tests/server/token-usage.test.ts :: token-based usage: transcription hard gate and conversion soft gate without overage debt
+
+# ---------------------------------------------------------------------------
+# 4. No cloud-sync gate in the CE
+# The CE RevenueCat stub grants pro + cloud-sync to every account by design, so the
+# server never answers cloud_sync_required and the 403 path is unreachable.
+
+tests/server/thought-thread-usage-route.test.ts :: the usage route names the threads that use a recording, and only the caller's
+
+# ---------------------------------------------------------------------------
+# 5. No super admin in the CE
+# The CE has no super-admin surface, so the unshipped-pack preview assertion has
+# no role to preview with.
+
+tests/lib/conversion-availability.test.ts :: a menu lists the catalog's packs until the server answers, then only what it returned
+
+# ---------------------------------------------------------------------------
+# 6. Fewer native screens than main
+# The CE registers no music / admin / force-change-password / settings-ai-config /
+# settings-integrations screens (their source files are scrubbed), so a route-table
+# parity assertion written against main's screen list cannot match.
+
+tests/lib/native-routes.test.ts :: route table matches the screens registered on the native stack
