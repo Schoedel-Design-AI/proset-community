@@ -18,19 +18,21 @@ function parseBooleanEnv(envVar: string, defaultValue: boolean): boolean {
   return ["1", "true", "yes", "on"].includes(value.trim().toLowerCase());
 }
 
+const SUPER_ADMIN_EMAILS = parseEmailList("SUPER_ADMIN_EMAILS", ["schoedelb@gmail.com"]);
 const ADMIN_EMAILS = parseEmailList("ADMIN_EMAILS", []);
 
 export const REGISTRATION_OPEN = parseBooleanEnv("REGISTRATION_OPEN", true);
 const REGISTRATION_ALLOWLIST = [
+  ...SUPER_ADMIN_EMAILS,
   ...ADMIN_EMAILS,
 ];
 
-export type UserRole = "user" | "admin";
+export type UserRole = "user" | "admin" | "super_admin";
 
 const PASSWORD_EXPIRY_DAYS = 90;
 const HIBP_TIMEOUT_MS = 2500;
 const HIBP_RANGE_URL = "https://api.pwnedpasswords.com/range/";
-const HIBP_USER_AGENT = "Proset CE Password Security Check";
+const HIBP_USER_AGENT = "Proset Password Security Check";
 const LOCAL_PASSWORD_BLOCKLIST = new Set([
   "12345678",
   "123456789",
@@ -50,6 +52,7 @@ const LOCAL_PASSWORD_BLOCKLIST = new Set([
   "passwordpassword",
   "passw0rd",
   "proset",
+  "proset.ai",
   "prosetai",
   "qwerty",
   "qwertyuiop",
@@ -68,20 +71,26 @@ export function getUserRole(email: string, storedRole?: string | null): UserRole
   const normalizedEmail = email.toLowerCase();
   const normalizedStoredRole = String(storedRole || "").trim().toLowerCase();
 
+  if (SUPER_ADMIN_EMAILS.includes(normalizedEmail) || normalizedStoredRole === "super_admin") return "super_admin";
   if (ADMIN_EMAILS.includes(normalizedEmail) || normalizedStoredRole === "admin") return "admin";
+  // Legacy internal role values (retired 2026-11-26 in favor of coupon-code
+  // promo grants) demote safely to plain users here.
   return "user";
 }
 
 export function getEffectiveUserRole(
   email: string,
   storedRole?: string | null,
-  _friendsOfBarryExpiresAt?: Date | string | null,
+  /** The omitted legacy argument is this role's expired term timestamp: kept
+   *  optional and ignored so third-argument call sites compile while stale
+   *  stored documents still carry it. Retired 2026-11-26. */
+  _legacyFriendsOfBarryExpiresAt?: Date | string | null,
 ): UserRole {
   return getUserRole(email, storedRole);
 }
 
 export function isAdminRole(role: UserRole): boolean {
-  return role === "admin";
+  return role === "admin" || role === "super_admin";
 }
 
 export interface PasswordRequirements {
@@ -100,17 +109,15 @@ export type PasswordValidationResponse =
   | { valid: true }
   | { valid: false; error: string; code: PasswordValidationFailureCode; minLength?: number };
 
-// 2FA enforcement: OFF by default (the TOTP flow was locking users out on the
-// hosted service, 2026-08-13). CE operators whose own TOTP enrollment works
-// can opt in for admin accounts with REQUIRE_TWO_FACTOR=true.
-const REQUIRE_TWO_FACTOR = parseBooleanEnv("REQUIRE_TWO_FACTOR", false);
-
 export function getPasswordRequirements(role: UserRole): PasswordRequirements {
   const shared = getSharedPasswordRequirements(isAdminRole(role));
   if (isAdminRole(role)) {
     return {
       ...shared,
-      requireMfa: REQUIRE_TWO_FACTOR,
+      // 2FA DISABLED (2026-08-13): TOTP codes were being rejected and locking
+      // users out. requireMfa is forced false for every role so nobody is
+      // prompted to enroll until the TOTP flow is re-verified.
+      requireMfa: false,
       passwordExpiryDays: PASSWORD_EXPIRY_DAYS,
     };
   }

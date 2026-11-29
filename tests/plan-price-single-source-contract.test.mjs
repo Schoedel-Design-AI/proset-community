@@ -3,91 +3,114 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 /**
- * Legacy plan prices keep resurfacing. They survive in copies that are not the
- * source of truth, and one of those copies feeds the PUBLIC Community Edition
- * repo, which AI crawlers read — so a retired price in a snapshot becomes an
- * answer a model repeats back.
+ * Prepaid AI Credits are the paid product (Barry, 2026-11-26).
  *
- * This test derives the real prices from shared/plan-limits.ts and fails if any
- * price-bearing surface disagrees, or if any of them still quotes a retired
- * price. Because the expectation is derived, changing the price in the canonical
- * file updates this guard automatically; only surfaces that lag will fail.
+ * The old contract here pinned every surface to the subscription price board
+ * ($3.49 Base / $5.99 Pro per month). That product is no longer sold: plan
+ * checkout is parked behind `PROSET_PLAN_PURCHASES_ENABLED`, and the public
+ * price board is the six one-time AI Credit packs. So the guard inverts — it now
+ * fails when a surface quotes a RETIRED subscription price, or when a public
+ * surface stops stating the pack ladder at all.
  *
- * Retired prices checked here are plan/membership only. $9.99 and $4.99 remain
- * VALID as one-time AI Credit pack prices, which is why the retired patterns
- * require a "/mo" or "/month" suffix.
+ * The canonical pack prices live in `shared/stripe-catalog.ts`
+ * (`TOKEN_PACK_CATALOG`) and are parsed here rather than imported so this file
+ * stays runnable with plain `node --test`.
+ *
+ * Why this matters beyond cosmetics: one of the scanned surfaces is the
+ * Community Edition overlay, which is pushed to the PUBLIC repo that AI
+ * crawlers read. A retired price in a snapshot becomes an answer a model repeats
+ * back to a prospective customer.
  */
 
 const read = (path) => readFile(path, "utf8");
 
-// Every file that states a plan price to a human, a crawler, or a developer.
-const PRICE_SURFACES = [
+/** Public price board surfaces — landing, llms.txt (hosted + CE overlay), docs. */
+const PRICING_SURFACES = [
   "server/templates/llms-full.txt",
   "scripts/ce-export/extra/server/templates/llms-full.txt",
+  "server/templates/landing-page.html",
   "lib/i18n.tsx",
   "docs-site/docs/reference/plans-and-limits.md",
   "docs-site/i18n/es/docusaurus-plugin-content-docs/current/reference/plans-and-limits.md",
-  "docs/android-billing.md",
-  "docs/cheat-sheet.md",
-  "server/templates/landing-page.html",
-  "scripts/ce-export/overrides/server/templates/landing-page.html",
 ];
 
-// Retired plan prices, each anchored to a subscription cadence so one-time
-// credit-pack prices are not caught by mistake. `$9.99/mo` is nevertheless a
-// REAL price for the Music Pack add-on, so matches on those lines are excluded
-// via `allowIfLineMatches` — the concern is the plan price board, not the add-on.
+/**
+ * Retired subscription prices. `$5.99` is ALSO a live storage add-on amount and
+ * `$9.99` is the (parked) Music Pack, so those two patterns require a plan
+ * cadence and are exempted on lines that name the other product.
+ */
 const RETIRED_PLAN_PRICES = [
-  { pattern: /\$5\s*\/\s*(mo|month)\b/, label: "$5/mo" },
-  { pattern: /\$10\s*\/\s*(mo|month)\b/, label: "$10/mo" },
+  { pattern: /\$3\.49/, label: "$3.49 Base plan" },
+  { pattern: /\$34\.90/, label: "$34.90 Base yearly plan" },
+  { pattern: /\$59\.90/, label: "$59.90 Pro yearly plan" },
+  {
+    pattern: /\$5\.99\s*\/\s*(mo|month|yr|year)\b/,
+    label: "$5.99/mo Pro plan",
+    allowIfLineMatches: /storage/i,
+  },
   { pattern: /\$49\.95/, label: "$49.95/yr" },
   { pattern: /\$99\.95/, label: "$99.95/yr" },
+  { pattern: /\$5\s*\/\s*(mo|month)\b/, label: "$5/mo (retired plan)" },
   {
     pattern: /\$9\.99\s*\/\s*(mo|month)\b/,
-    label: "$9.99/mo plan",
+    label: "$9.99/mo Music Pack",
     allowIfLineMatches: /music/i,
   },
-  { pattern: /\$19\.99\s*\/\s*(mo|month)\b/, label: "$19.99/mo plan" },
+  { pattern: /\$19\.99\s*\/\s*(mo|month)\b/, label: "$19.99/mo (retired plan)" },
   { pattern: /\$4\.99\s*\/\s*(mo|month)\b/, label: "$4.99/mo (retired Cloud Sync)" },
 ];
 
-const fmt = (cents) => `$${(cents / 100).toFixed(2)}`;
-
-async function canonicalPrices() {
-  const limits = await read("shared/plan-limits.ts");
-  const grab = (tier) => {
-    const m = limits.match(
-      new RegExp(`${tier}:\\s*\\{[^}]*monthlyPrice:\\s*(\\d+)[^}]*yearlyPrice:\\s*(\\d+)`),
-    );
-    assert.ok(m, `shared/plan-limits.ts must declare ${tier} pricing`);
-    return { monthly: Number(m[1]), yearly: Number(m[2]) };
-  };
-  return { base: grab("base"), pro: grab("pro") };
+/** Parse TOKEN_PACK_CATALOG out of the canonical catalog module. */
+async function canonicalPacks() {
+  const source = await read("shared/stripe-catalog.ts");
+  const catalogStart = source.indexOf("TOKEN_PACK_CATALOG");
+  assert.ok(catalogStart > -1, "shared/stripe-catalog.ts must declare TOKEN_PACK_CATALOG");
+  const body = source.slice(catalogStart);
+  const packs = [];
+  const pattern = /([a-z0-9_]+):\s*\{[\s\S]{0,400}?tokenAmount:\s*(\d+),[\s\S]{0,120}?unitAmount:\s*(\d+),/g;
+  for (const match of body.matchAll(pattern)) {
+    packs.push({ id: match[1], tokenAmount: Number(match[2]), unitAmount: Number(match[3]) });
+  }
+  return packs;
 }
 
-test("shared/plan-limits.ts is the single source of plan prices", async () => {
-  const { base, pro } = await canonicalPrices();
-  // Guards against a silently empty parse making every other assertion vacuous.
-  assert.ok(base.monthly > 0 && base.yearly > 0, "base prices must parse");
-  assert.ok(pro.monthly > 0 && pro.yearly > 0, "pro prices must parse");
-});
-
-test("every price surface quotes the canonical plan prices", async () => {
-  const { base, pro } = await canonicalPrices();
-  const needed = [fmt(base.monthly), fmt(pro.monthly)];
-  for (const path of PRICE_SURFACES) {
-    const source = await read(path);
-    for (const price of needed) {
-      assert.ok(
-        source.includes(price),
-        `${path} does not quote ${price}; it has drifted from shared/plan-limits.ts`,
-      );
-    }
+test("the pack ladder is the single source of public pricing", async () => {
+  const packs = await canonicalPacks();
+  assert.equal(packs.length, 6, `expected six price points, parsed ${packs.length}`);
+  // Ascending price, ascending size — the ladder is readable as a table.
+  const byPrice = [...packs].sort((a, b) => a.unitAmount - b.unitAmount);
+  assert.equal(byPrice[0].unitAmount, 500, "entry pack must be $5");
+  assert.equal(byPrice[5].unitAmount, 20000, "top pack must be $200");
+  for (let i = 1; i < byPrice.length; i += 1) {
+    assert.ok(
+      byPrice[i].tokenAmount > byPrice[i - 1].tokenAmount,
+      `${byPrice[i].id} must carry more credits than ${byPrice[i - 1].id}`,
+    );
+  }
+  // Volume ladder: each tier pays at least as many credits per dollar as the last.
+  let lastRate = 0;
+  for (const pack of byPrice) {
+    const rate = pack.tokenAmount / (pack.unitAmount / 100);
+    assert.ok(rate >= lastRate, `${pack.id} pays fewer credits per dollar than the tier below it`);
+    lastRate = rate;
   }
 });
 
-test("no price surface still quotes a retired plan price", async () => {
-  for (const path of PRICE_SURFACES) {
+test("public surfaces state the entry and top pack prices", async () => {
+  for (const path of [
+    "server/templates/llms-full.txt",
+    "scripts/ce-export/extra/server/templates/llms-full.txt",
+    "server/templates/landing-page.html",
+  ]) {
+    const source = await read(path);
+    assert.ok(source.includes("$5"), `${path} must state the $5 entry pack`);
+    assert.ok(source.includes("$200"), `${path} must state the $200 top pack`);
+    assert.match(source, /AI Credits/i, `${path} must price in AI Credits`);
+  }
+});
+
+test("no price surface still quotes a retired subscription price", async () => {
+  for (const path of PRICING_SURFACES) {
     const source = await read(path);
     source.split("\n").forEach((line, i) => {
       for (const { pattern, label, allowIfLineMatches } of RETIRED_PLAN_PRICES) {
@@ -103,27 +126,36 @@ test("no price surface still quotes a retired plan price", async () => {
 });
 
 test("the Community Edition overlay does not drift from the live llms file", async () => {
-  // This is the specific leak: the CE overlay is a snapshot pushed to the public
-  // repo, so if it lags the live file the retired price reaches AI crawlers and
-  // comes back in model answers.
-  const live = await read("server/templates/llms-full.txt");
-  const ce = await read("scripts/ce-export/extra/server/templates/llms-full.txt");
-  const pricingLine = (source) =>
-    source.split("\n").find((line) => /^(Current|Web launch) pricing:/.test(line.trim()));
-  const liveLine = pricingLine(live);
-  const ceLine = pricingLine(ce);
-  assert.ok(liveLine, "the live llms-full.txt must state pricing");
-  assert.ok(ceLine, "the CE llms-full.txt must state pricing");
-  assert.equal(
-    ceLine.trim(),
-    liveLine.trim(),
-    "the CE overlay pricing line must match the live one verbatim",
-  );
+  // The specific leak: the CE overlay is a snapshot pushed to the public repo, so
+  // if it lags the live file the retired price board reaches AI crawlers and comes
+  // back in model answers. Prose may differ (the CE copy must not advertise
+  // hosted-only model lanes), but every PRICE FACT must be identical, and both
+  // must state that nothing is sold on subscription.
+  const section = (source) => {
+    const start = source.indexOf("## Pricing");
+    assert.ok(start > -1, "llms-full.txt must carry a ## Pricing section");
+    const rest = source.slice(start);
+    const end = rest.indexOf("\n## ", 1);
+    return (end === -1 ? rest : rest.slice(0, end)).trim();
+  };
+  const live = section(await read("server/templates/llms-full.txt"));
+  const ce = section(await read("scripts/ce-export/extra/server/templates/llms-full.txt"));
+
+  const PRICE_FACTS = ["10,000", "25,000", "2,000,000", "$5", "$200"];
+  for (const fact of PRICE_FACTS) {
+    assert.ok(live.includes(fact), `the live llms pricing section must state ${fact}`);
+    assert.ok(ce.includes(fact), `the CE overlay pricing section must state ${fact}`);
+  }
+  for (const [label, source] of [["live", live], ["CE", ce]]) {
+    assert.match(source, /No subscription/i, `the ${label} pricing section must state there is no subscription`);
+    assert.doesNotMatch(source, /\$\d+\s*\/\s*(mo|month|yr|year)\b/, `the ${label} pricing section must not quote a subscription cadence price`);
+  }
 });
 
 test("the retired Cloud Sync add-on is not advertised at a price", async () => {
-  // Cloud Sync was absorbed into the plans; /api/stripe/cloud-sync-checkout
-  // returns 404, so any price beside those CTAs is fiction.
+  // Cloud Sync is part of the base ladder that purchased credits unlock; the
+  // standalone `/api/stripe/cloud-sync/checkout` route returns 404, so any price
+  // beside those CTAs is fiction.
   // A price, not a JS template literal: require a dollar sign followed by a digit.
   const pricePattern = /\$\d/;
   const integrations = await read("app/settings/integrations.tsx");

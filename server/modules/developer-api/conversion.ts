@@ -12,13 +12,14 @@ import {
   getOpenAIBaseUrl,
   getChatCompletionTokenOptions,
 } from "../../openai-client";
-import { resolveConversionModelRouteChain } from "../../conversion-model-routing";
+import { resolveConversionModelRouteChain, type ConversionModelRoute } from "../../conversion-model-routing";
 import { getUserConversionModelPreferences } from "../ai-customization/utils";
 import { sanitizeConversionOutput } from "../../conversion-post-processor";
 import {
   checkConversionLimit,
   computeConversionTokenCost,
   deductConversionTokens,
+  getEffectiveFeatureTier,
   isConversionTypeAllowed,
 } from "../../usage-service";
 
@@ -89,10 +90,7 @@ export async function runCoreConversion(
   // overage or token debt is created.
   const limitCheck = await checkConversionLimit(userId, type);
   if (!limitCheck.allowed) {
-    if (limitCheck.spendingCapReached) {
-      throw httpError(429, "spending_cap_reached", "You've reached your monthly spending cap for advanced conversions.");
-    }
-    throw httpError(429, "insufficient_tokens", "You've used your monthly AI Credits. Upgrade for more credits — they reset each month.");
+    throw httpError(429, "insufficient_tokens", "You've used your AI Credits. Upgrade for more credits — they reset each month.");
   }
 
   const typeCheck = await isConversionTypeAllowed(userId, type);
@@ -144,11 +142,13 @@ export async function runCoreConversion(
   } catch (e) {
     console.warn("[developer-api] Failed to load model preferences:", e);
   }
-  const routes = resolveConversionModelRouteChain(type, preferences).routes;
+  // "More models" gate: same tier filter the app-side picker enforces.
+  const routes = resolveConversionModelRouteChain(type, preferences, await getEffectiveFeatureTier(userId)).routes;
 
   let content = "";
   let usedProvider = "";
   let usedModel = "";
+  let usedRoute: ConversionModelRoute | null = null;
   let conversionUsage: any = null;
   let lastError: unknown = null;
 
@@ -170,6 +170,7 @@ export async function runCoreConversion(
       content = candidate;
       usedProvider = route.provider;
       usedModel = route.model;
+      usedRoute = route;
       conversionUsage = (completion as any)?.usage ?? null;
       break;
     } catch (err) {
@@ -187,13 +188,13 @@ export async function runCoreConversion(
   }
 
   content = sanitizeConversionOutput(type, content, outputFormat);
-  if (!limitCheck.friendsAdvancedConversion) {
-    await deductConversionTokens(userId, computeConversionTokenCost({
-      usage: conversionUsage,
-      inputText: `${systemPrompt}\n${transcript}`,
-      outputText: content,
-    }));
-  }
+  await deductConversionTokens(userId, computeConversionTokenCost({
+    usage: conversionUsage,
+    inputText: `${systemPrompt}\n${transcript}`,
+    outputText: content,
+    // Per-model credit rate: bill the surviving route's own model.
+    modelId: usedRoute?.selectedModelId ?? usedRoute?.model ?? null,
+  }));
 
   return { content, type, provider: usedProvider, model: usedModel };
 }

@@ -1565,6 +1565,13 @@ export default function RecordingDetailScreen() {
       setLocalTranscriptionPhase("unavailable");
       return;
     }
+    // On-device (cloud-less) transcription is PRO-ONLY ("More models + Pro
+    // limits"). The transcribe-local-usage route is the server-side backstop;
+    // a stale client never reaches the model download either.
+    if (tierLoaded && userTier !== "pro") {
+      console.warn("[transcribe-local] blocked: on-device transcription is Pro-only (feature tier:", userTier + ")");
+      return;
+    }
     setLocalTranscribing(true);
     setLocalTranscriptionPercent(0);
     setLocalTranscriptionPhase("checking");
@@ -3455,7 +3462,14 @@ export default function RecordingDetailScreen() {
                 </Pressable>
                 {cloudTranscriptionAttempts >= MAX_CLOUD_TRANSCRIPTION_ATTEMPTS ? (
                   <View style={{ marginTop: 12 }}>
-                    <Text style={styles.electiveDescription}>{t("detail.localFallbackDesc" as any)}</Text>
+                    <Text style={styles.electiveDescription}>
+                      {userTier !== "pro"
+                        ? (language === "es"
+                          ? 'La transcripción sin conexión es parte de "Más modelos": se desbloquea con cualquier paquete de $100 o $200 (Más modelos + límites Pro).'
+                          : 'On-device transcription is part of "More models": it unlocks with any $100 or $200 pack (More models + Pro limits).')
+                        : t("detail.localFallbackDesc" as any)}
+                    </Text>
+                    {userTier === "pro" && (
                     <Pressable
                       onPress={() => void transcribeLocally()}
                       disabled={localTranscribing}
@@ -3481,6 +3495,7 @@ export default function RecordingDetailScreen() {
                         </>
                       )}
                     </Pressable>
+                    )}
                   </View>
                 ) : cloudTranscriptionAttempts > 0 ? (
                   <Text style={styles.electiveDescription}>

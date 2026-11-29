@@ -1,5 +1,6 @@
 import { storage } from "../../storage";
 import {
+  migrateModelPreferences,
   resolveConversionModelId,
   type UserConversionModelPreferences,
   type UserSelectableConversionModelId,
@@ -23,12 +24,17 @@ export function normalizeModelPreferenceInput(value: unknown): UserSelectableCon
 export async function getUserConversionModelPreferences(userId: string): Promise<UserConversionModelPreferences> {
   const preference = await storage.userAiModelPreferences.get(userId);
 
-  return {
+  const migrated = migrateModelPreferences({
     regularModelId: preference?.regularModelId
       ? resolveConversionModelId(preference.regularModelId)
       : null,
     advancedModelId: preference?.advancedModelId
       ? resolveConversionModelId(preference.advancedModelId)
       : null,
-  };
+  });
+  // v1 storage docs only populated the legacy keys; drop the passthrough so
+  // callers see a clean five-key schema with the legacy migration applied.
+  const { regularModelId, ...fiveClass } = migrated;
+  void regularModelId;
+  return fiveClass;
 }

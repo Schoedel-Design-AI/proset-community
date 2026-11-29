@@ -23,6 +23,7 @@ import {
   formatLedger,
   isBlockedSource,
   isAcademicLookalike,
+  extractYearWindow,
 } from "./research-sources";
 import { requireAuth, getSessionFromRequest } from "./auth";
 import { auth as adminAuth, firebaseAuthMode } from "./firebase-admin";
@@ -901,7 +902,8 @@ Be concise. When in doubt, prefer NOT asking — converting with reasonable assu
           const citationRequest = citationStyle ? `Requested citation style: ${citationStyle}.` : "";
           const bibliographyRequest = bibliographyType ? `Bibliography mode: ${bibliographyType}.` : "";
 
-          // ---- Channel 1: ACADEMIC (always on) — OpenAlex + Semantic Scholar ----
+          // ---- Channel 1: ACADEMIC (always on) — OpenAlex + Semantic Scholar +
+          // ERIC + Crossref + PubMed + CORE ----
           // Derive focused search queries from the ACTUAL topic of the transcript
           // (not its preamble), run the API pipeline, and emit a structured,
           // citable ledger. This is the ONLY source of academic literature;
@@ -942,10 +944,23 @@ ${transcript.trim().slice(0, 4000)}`,
           }
 
           try {
-            const academicSources = await searchAcademicSourcesMulti(academicQueries, { perProvider: 15 });
+            // Date-window detection: when the user's own request names a
+            // publication window ("a review of 2025-2026 evidence"), the
+            // ledger is filtered to it (with a documented fallback when the
+            // window is too narrow to fill 5 slots) and ranked recency-first.
+            const yearWindow = extractYearWindow(transcript);
+            const academicSources = await searchAcademicSourcesMulti(academicQueries, {
+              perProvider: 15,
+              ...(yearWindow
+                ? { yearFrom: yearWindow.yearFrom, yearTo: yearWindow.yearTo, recencyFirst: true }
+                : {}),
+            });
             const academicLedger = formatLedger(academicSources);
             if (academicLedger) {
-              webResearchContext += `\n\n---\nACADEMIC SOURCES (peer-reviewed literature from OpenAlex/Semantic Scholar — the only academic source material available; cite only metadata present here):\n${academicLedger}\n\nFor every source, report only metadata visible above: authors, exact title, publication, date, DOI or canonical URL, source type, peer-review status when verifiable, and the specific claim it supports. Never invent or autocomplete a detail.`;
+              const windowNote = yearWindow
+                ? ` Publication window ${yearWindow.yearFrom}–${yearWindow.yearTo} was REQUESTED and applied where the sources met it; if any cited source falls outside that window, its printed year shows it.`
+                : "";
+              webResearchContext += `\n\n---\nACADEMIC SOURCES (peer-reviewed literature from OpenAlex, Semantic Scholar, ERIC, Crossref, PubMed, CORE, and Springer — the only academic source material available; cite only metadata present here).${windowNote}\n${academicLedger}\n\nFor every source, report only metadata visible above: authors, exact title, publication, date, DOI or canonical URL, source type, peer-review status when verifiable, and the specific claim it supports. Never invent or autocomplete a detail.`;
             }
           } catch (academicErr) {
             console.error("Academic source step failed (non-fatal):", academicErr);

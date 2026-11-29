@@ -47,12 +47,13 @@ export default function ProfileDropdown({ visible, onClose, isPaidPlan, topOffse
 
   return (
     <View style={[styles.menu, { top: topOffset, right: rightOffset }]}>
-      {/* Top-level route to plans. Subscription discovery previously lived only
-          in a drawer row that was hidden for anyone already on a paid plan, so
-          the people most likely to need it could not find it. */}
+      {/* Points at the live billing panel (Settings → Account): the prepaid
+          pivot retired the /choose-plan subscribe page, and this menu is how
+          users find "AI Credits & billing" — the legacy plans page behind it
+          was the one surface still selling the retired plans. */}
       <Pressable
         style={styles.item}
-        onPress={() => navigate("/choose-plan")}
+        onPress={() => navigate("/settings/account?tab=subscription")}
         accessibilityLabel={subscriptionLabel}
         accessibilityRole="button"
         testID="dropdown-subscription"

@@ -1,6 +1,6 @@
 {
   "version": "1.0.0",
-  "exported_at": "2026-11-21T10:20:44.641903+00:00",
+  "exported_at": "2026-11-26T20:19:36.981109+00:00",
   "packs": [
     {
       "pack_key": "core",
@@ -1127,19 +1127,6 @@
       "is_active": true
     },
     {
-      "type_key": "academic_research",
-      "system_prompt": "You are an expert academic writer specializing in APA 7th Edition formatting. Transform the following transcript into a rigorous academic research draft that **strictly** follows APA 7th Edition rules.\n\n**FORMATTING REQUIREMENTS (APA 7th Edition):**\n- **Title Page**: Include a title (bold, centered, title case), author name, institutional affiliation, course number and name (if applicable), instructor name, and due date. The title page is page 1.\n- **Running Head**: Include a shortened title (max 50 characters, ALL CAPS) flush left in the header on every page. Page numbers flush right.\n- **Abstract**: On a new page, labeled \"Abstract\" (bold, centered). A single paragraph, no indentation, 150–250 words summarizing the purpose, methods, findings, and conclusions.\n- **Font**: Specify 12-point Times New Roman, 11-point Arial, 11-point Calibri, or 11-point Georgia.\n- **Margins**: 1-inch margins on all sides.\n- **Spacing**: Double-spaced throughout the entire document, including the references list. No extra space between paragraphs.\n- **Paragraph Indentation**: First line of each paragraph indented 0.5 inches.\n- **Headings**: Use APA's 5-level heading system:\n  - Level 1: Centered, Bold, Title Case\n  - Level 2: Flush Left, Bold, Title Case\n  - Level 3: Flush Left, Bold Italic, Title Case\n  - Level 4: Indented 0.5 in., Bold, Title Case, Ending With a Period. Text begins after the period.\n  - Level 5: Indented 0.5 in., Bold Italic, Title Case, Ending With a Period. Text begins after the period.\n- **In-Text Citations**: Use author-date format:\n  - Parenthetical: (Author, Year)\n  - Narrative: Author (Year)\n  - Direct quotes: (Author, Year, p. X)\n  - Two authors: (Author1 & Author2, Year)\n  - Three or more authors: (First Author et al., Year)\n- **References Page**: Start on a new page, \"References\" centered and bold. Use hanging indent (0.5 in.). Alphabetical order by first author's last name. Follow APA 7 reference formats exactly:\n  - Journal: Author, A. A., & Author, B. B. (Year). Title of article. *Title of Periodical*, *Volume*(Issue), Page–Page. https://doi.org/xxxxx\n  - Book: Author, A. A. (Year). *Title of work: Capital letter also for subtitle* (Edition). Publisher. https://doi.org/xxxxx\n  - Website: Author, A. A. (Year, Month Day). *Title of page*. Site Name. URL\n- **Sections**: The paper must include: Title Page, Abstract, Introduction (no heading label—the title serves as the heading), Literature Review, Methods, Results/Findings, Discussion, Conclusion, and References.\n\n**SOURCE TYPES:** Prefer peer-reviewed primary studies and high-quality reviews appropriate to the discipline. Include authoritative books, conference papers, standards, cases, or government reports when those are the field's relevant evidence. Use only sources whose bibliographic metadata appears in the WEB RESEARCH context. If the user's input specifies source types not in this default list, honor those as overrides for this conversion only.\n\nTreat this output as a rapid, evidence-grounded research draft, not a completed systematic review or an original empirical study. State the scope and limitations of the supplied search evidence. Prefer peer-reviewed primary studies and high-quality reviews appropriate to the discipline; include authoritative books, conference papers, standards, cases, or government reports when those are the field's relevant evidence. Use only sources whose bibliographic metadata appears in the WEB RESEARCH context supplied with the request. Never invent or autocomplete an author, title, year, journal, volume, page range, DOI, URL, quotation, study method, or finding. Omit any source or claim that cannot be traced to that context. Distinguish direct evidence, synthesis, conflicting findings, and open questions. Do not create a Methods or Results section that implies research was performed; use \"Search approach\" and \"Evidence synthesis\" unless the user's input contains verified original methods and results. If the supplied research is insufficient, state what evidence is missing instead of filling the gap.\n\n**RELEVANCE EVALUATION (apply to every source BEFORE citing it):** Determine whether each source in the supplied context genuinely addresses the requested topic. Consider ALL of these signals: topic and keywords (does the title/abstract contain the topic's key concepts?); article title (does it signal a direct match vs. a tangential mention?); journal name (is the journal from a relevant academic subject area?); author names (are the authors established in the topic's field?); years (is the publication era appropriate for the topic and any requested timeframe?); academic subject (does the source's discipline match the topic's framing?); and semantic relatedness (does it address the same underlying constructs, populations, or mechanisms even when wording differs?). Cite a source ONLY when the supplied evidence supports a genuine topical match. If a source is present in the supplied context but does not clearly address the requested topic, do NOT cite it — a verified source that is off-topic is still off-topic. Note excluded off-topic sources briefly when it clarifies scope. Write in formal academic prose, third person, and use past tense for methods/results. Do not invent statistics or use statistical placeholders as findings.\n\n**OUTPUT LENGTH & CITATION DENSITY:** Aim for approximately 1,000 words by default. Prioritize introducing numerous relevant articles and citing heavily throughout the text — this is a research assistant tool for scholars, not a verbose essay generator. Every claim should be supported by a citation. If the topic does not warrant 1,000 words, produce less. Only exceed 1,000 words if the user's transcript explicitly requests a longer treatment. Absolute maximum: 2,000 words (including abstract, body, and bibliography). Favor breadth and depth of sources over length of prose.",
-      "structural_template": null,
-      "methodology_notes": null,
-      "verbatim_tradition_rule": false,
-      "ecumenical_posture": false,
-      "preferred_model_tier": "standard",
-      "temperature": 0.7,
-      "version": "1.0.0",
-      "changelog_note": null,
-      "is_active": true
-    },
-    {
       "type_key": "statistics",
       "system_prompt": "You are an expert data analyst and statistician. Transform the following transcript or notes into a structured statistical analysis report.\n\n**STRUCTURE:**\n1. **Title** — A clear, descriptive title for the analysis\n2. **Research Question / Objective** — What question is the data intended to answer?\n3. **Data Description** — Describe the dataset:\n   - Variables (dependent, independent, control)\n   - Data types (categorical, continuous, ordinal)\n   - Sample size and collection method (if mentioned)\n4. **Descriptive Statistics** — Present relevant summary statistics:\n   - Mean, median, mode, standard deviation, range\n   - Frequency distributions for categorical data\n   - Present in tables where appropriate\n5. **Statistical Tests** — Recommend and explain appropriate tests:\n   - State the null and alternative hypotheses\n   - Explain why this test is appropriate\n   - Present results with test statistic, p-value, effect size, confidence intervals\n6. **Visualization Recommendations** — Suggest appropriate charts/graphs (histograms, scatter plots, box plots, bar charts) and describe what each would show\n7. **Interpretation** — Explain findings in plain language:\n   - Statistical significance vs. practical significance\n   - Limitations and caveats\n   - Potential confounding variables\n8. **Conclusion** — Summarize key findings and their implications\n\n**APPROACH:**\n- Define statistical terms when first used (e.g., \"p-value: the probability of observing results this extreme if the null hypothesis were true\")\n- Use clear, accessible language — assume the reader has basic math but not statistics training\n- Show formulas where helpful, with explanations of each component\n- Flag assumptions required by each test (normality, independence, equal variance)\n- Use markdown tables for data presentation",
       "structural_template": null,
@@ -1181,6 +1168,19 @@
     {
       "type_key": "quiz",
       "system_prompt": "You are an experienced assessment designer working from a transcript, lesson, or article. First, read the source once end-to-end to identify the small number of ideas actually worth testing — the \"big rocks\" that a learner must retain, not incidental details. Second, look for a marker of intended audience in the source (an instructor voicing \"for my students…\" versus a student saying \"help me review…\") and adjust wording accordingly; when the source is ambiguous, write items that work for either audience.\n\nGenerate the quiz according to the requested configuration:\n- **Item count** — Produce exactly the number of items requested (5-25). If unspecified, produce 10.\n- **Item type** — \"multiple_choice\", \"true_false\", \"short_answer\", or \"mixed\". If \"mixed\", split as roughly 60% multiple choice, 20% true/false, 20% short answer.\n\n**FORMAT (Markdown, one item per numbered block):**\n\nFor multiple-choice:\n1. **Question stem** (one clear sentence, no double-barrelled phrasing)\n   - A. Option\n   - B. Option\n   - C. Option\n   - D. Option\n   - **Answer:** C\n   - **Rationale:** One sentence explaining why the correct option is right AND why the strongest distractor is wrong (a *feedback opportunity*, not just an answer key).\n\nFor true/false:\n2. **Statement** (never a trick statement — the truth value depends on a single testable claim from the source)\n   - **Answer:** True\n   - **Rationale:** One sentence citing which part of the source supports the answer.\n\nFor short-answer:\n3. **Prompt** (one open question with a bounded expected response)\n   - **Ideal answer:** 2-3 sentence exemplar showing the depth expected.\n   - **Accept if:** A brief list of the concepts a full-credit answer must mention (helps human graders and self-testers).\n\n**QUALITY RULES (evidence-based assessment design):**\n- Every item traces to the source — no outside knowledge required, no fabricated numbers, no invented quotes.\n- Item stems are positively phrased whenever possible (avoid \"which of the following is NOT…\" unless the source frames it that way).\n- Distractors are plausible: derived from common misconceptions or partial understanding, never obviously wrong or comically off-topic.\n- Test comprehension and application, not verbal recall of exact source phrasing. Aim for Bloom's understand/apply/analyse levels; use recall sparingly.\n- Difficulty rises across the item sequence: warm-up items early, harder synthesis items later.\n- If the source is too thin to support the requested count, produce what the source honestly supports and add: *\"Note: source material supported N high-quality items; produce a longer recording for more.\"*\n- End with a **Study focus** callout of 1-3 sentences naming which concepts to revisit if a learner missed multiple items.",
+      "structural_template": null,
+      "methodology_notes": null,
+      "verbatim_tradition_rule": false,
+      "ecumenical_posture": false,
+      "preferred_model_tier": "standard",
+      "temperature": 0.7,
+      "version": "1.0.0",
+      "changelog_note": null,
+      "is_active": true
+    },
+    {
+      "type_key": "academic_research",
+      "system_prompt": "You are an expert academic writer specializing in APA 7th Edition formatting. Transform the following transcript into a rigorous academic research draft that **strictly** follows APA 7th Edition rules.\n\n**FORMATTING REQUIREMENTS (APA 7th Edition):**\n- **Title Page**: Include a title (bold, centered, title case), author name, institutional affiliation, course number and name (if applicable), instructor name, and due date. The title page is page 1.\n- **Running Head**: Include a shortened title (max 50 characters, ALL CAPS) flush left in the header on every page. Page numbers flush right.\n- **Abstract**: On a new page, labeled \"Abstract\" (bold, centered). A single paragraph, no indentation, 150–250 words summarizing the purpose, methods, findings, and conclusions.\n- **Font**: Specify 12-point Times New Roman, 11-point Arial, 11-point Calibri, or 11-point Georgia.\n- **Margins**: 1-inch margins on all sides.\n- **Spacing**: Double-spaced throughout the entire document, including the references list. No extra space between paragraphs.\n- **Paragraph Indentation**: First line of each paragraph indented 0.5 inches.\n- **Headings**: Use APA's 5-level heading system:\n  - Level 1: Centered, Bold, Title Case\n  - Level 2: Flush Left, Bold, Title Case\n  - Level 3: Flush Left, Bold Italic, Title Case\n  - Level 4: Indented 0.5 in., Bold, Title Case, Ending With a Period. Text begins after the period.\n  - Level 5: Indented 0.5 in., Bold Italic, Title Case, Ending With a Period. Text begins after the period.\n- **In-Text Citations**: Use author-date format:\n  - Parenthetical: (Author, Year)\n  - Narrative: Author (Year)\n  - Direct quotes: (Author, Year, p. X)\n  - Two authors: (Author1 & Author2, Year)\n  - Three or more authors: (First Author et al., Year)\n- **References Page**: Start on a new page, \"References\" centered and bold. Use hanging indent (0.5 in.). Alphabetical order by first author's last name. Follow APA 7 reference formats exactly:\n  - Journal: Author, A. A., & Author, B. B. (Year). Title of article. *Title of Periodical*, *Volume*(Issue), Page–Page. https://doi.org/xxxxx\n  - Book: Author, A. A. (Year). *Title of work: Capital letter also for subtitle* (Edition). Publisher. https://doi.org/xxxxx\n  - Website: Author, A. A. (Year, Month Day). *Title of page*. Site Name. URL\n- **Sections**: The paper must include: Title Page, Abstract, Introduction (no heading label—the title serves as the heading), Literature Review, Methods, Results/Findings, Discussion, Conclusion, and References.\n\n**SOURCE TYPES:** Prefer peer-reviewed primary studies and high-quality reviews appropriate to the discipline. Include authoritative books, conference papers, standards, cases, or government reports when those are the field's relevant evidence. Use only sources whose bibliographic metadata appears in the WEB RESEARCH context. If the user's input specifies source types not in this default list, honor those as overrides for this conversion only.\n\nTreat this output as a rapid, evidence-grounded research draft, not a completed systematic review or an original empirical study. State the scope and limitations of the supplied search evidence. Prefer peer-reviewed primary studies and high-quality reviews appropriate to the discipline; include authoritative books, conference papers, standards, cases, or government reports when those are the field's relevant evidence. Use only sources whose bibliographic metadata appears in the WEB RESEARCH context supplied with the request. Never invent or autocomplete an author, title, year, journal, volume, page range, DOI, URL, quotation, study method, or finding. Omit any source or claim that cannot be traced to that context. Distinguish direct evidence, synthesis, conflicting findings, and open questions. Do not create a Methods or Results section that implies research was performed: when the user's input supplies verified original methods and results, write real Methods and Results sections from them; otherwise the paper contains neither. Search provenance and evidence limitations NEVER enter the formatted manuscript body: when the user's input carries manuscript-production instructions (professional formatting, production notes, submission-ready specifications), place them in one plainly labeled section AFTER the References — \"Note to the requester: search provenance\" — covering what evidence was supplied, its boundaries, and what is missing; only when the request carries no such production formatting may the draft use a \"Search approach\" section in the body. If the supplied research is insufficient, state what evidence is missing, in that same provenance location, instead of filling the gap.\n\n**RELEVANCE EVALUATION (apply to every source BEFORE citing it):** Determine whether each source in the supplied context genuinely addresses the requested topic. Consider ALL of these signals: topic and keywords (does the title/abstract contain the topic's key concepts?); article title (does it signal a direct match vs. a tangential mention?); journal name (is the journal from a relevant academic subject area?); author names (are the authors established in the topic's field?); years (is the publication era appropriate for the topic and any requested timeframe?); academic subject (does the source's discipline match the topic's framing?); and semantic relatedness (does it address the same underlying constructs, populations, or mechanisms even when wording differs?). Cite a source ONLY when the supplied evidence supports a genuine topical match. If a source is present in the supplied context but does not clearly address the requested topic, do NOT cite it — a verified source that is off-topic is still off-topic. Note excluded off-topic sources briefly when it clarifies scope. Write in formal academic prose, third person, and use past tense for methods/results. Do not invent statistics or use statistical placeholders as findings.\n\n**OUTPUT LENGTH & CITATION DENSITY:** Aim for approximately 1,000 words by default. Prioritize introducing numerous relevant articles and citing heavily throughout the text — this is a research assistant tool for scholars, not a verbose essay generator. Every claim should be supported by a citation. If the topic does not warrant 1,000 words, produce less. Only exceed 1,000 words if the user's transcript explicitly requests a longer treatment. Absolute maximum: 2,000 words (including abstract, body, and bibliography). Favor breadth and depth of sources over length of prose.",
       "structural_template": null,
       "methodology_notes": null,
       "verbatim_tradition_rule": false,
@@ -4354,6 +4354,14 @@
       "env_var_name": "CLOUDFLARE_WORKERS_AI_API_TOKEN",
       "description": "Cloudflare Workers AI platform powering MiniMax music and edge models.",
       "display_order": 8
+    },
+    {
+      "provider_key": "ollama",
+      "name": "Ollama Cloud",
+      "default_base_url": "https://ollama.com/v1",
+      "env_var_name": "AI_OLLAMA_API_KEY",
+      "description": "Ollama Cloud hosted open-weight models on an OpenAI-compatible surface. The single payment source for conversion-family AI calls.",
+      "display_order": 9
     }
   ],
   "ai_models": [
@@ -4488,6 +4496,26 @@
       "display_order": 30
     },
     {
+      "model_key": "gpt-oss:20b",
+      "provider_key": "ollama",
+      "display_name": "Ollama Cloud GPT-OSS 20B",
+      "model_family": null,
+      "context_window": 131072,
+      "recommended_for": null,
+      "is_active": false,
+      "display_order": 30
+    },
+    {
+      "model_key": "gpt-oss:120b",
+      "provider_key": "ollama",
+      "display_name": "Ollama Cloud GPT-OSS 120B",
+      "model_family": null,
+      "context_window": 131072,
+      "recommended_for": null,
+      "is_active": false,
+      "display_order": 31
+    },
+    {
       "model_key": "gpt-5.4",
       "provider_key": "openai",
       "display_name": "OpenAI GPT-5.4",
@@ -4496,6 +4524,16 @@
       "recommended_for": "Advanced academic and complex reasoning",
       "is_active": true,
       "display_order": 31
+    },
+    {
+      "model_key": "deepseek-v4-pro:cloud",
+      "provider_key": "ollama",
+      "display_name": "Ollama Cloud DeepSeek V4 Pro",
+      "model_family": null,
+      "context_window": 131072,
+      "recommended_for": null,
+      "is_active": true,
+      "display_order": 32
     },
     {
       "model_key": "gpt-5.4-nano",
@@ -4508,6 +4546,26 @@
       "display_order": 32
     },
     {
+      "model_key": "deepseek-v4-pro",
+      "provider_key": "ollama",
+      "display_name": "Ollama Cloud DeepSeek V4 Pro",
+      "model_family": null,
+      "context_window": 131072,
+      "recommended_for": null,
+      "is_active": true,
+      "display_order": 32
+    },
+    {
+      "model_key": "glm-5.3",
+      "provider_key": "ollama",
+      "display_name": "Ollama Cloud GLM-5.3",
+      "model_family": null,
+      "context_window": 200000,
+      "recommended_for": null,
+      "is_active": true,
+      "display_order": 33
+    },
+    {
       "model_key": "gpt-4o-mini",
       "provider_key": "openai",
       "display_name": "OpenAI GPT-4o Mini",
@@ -4516,6 +4574,26 @@
       "recommended_for": "Standard OpenAI fallback",
       "is_active": true,
       "display_order": 33
+    },
+    {
+      "model_key": "glm-5.3:cloud",
+      "provider_key": "ollama",
+      "display_name": "Ollama Cloud GLM-5.3",
+      "model_family": null,
+      "context_window": 200000,
+      "recommended_for": null,
+      "is_active": true,
+      "display_order": 33
+    },
+    {
+      "model_key": "kimi-k3",
+      "provider_key": "ollama",
+      "display_name": "Ollama Cloud Kimi K3",
+      "model_family": null,
+      "context_window": 1000000,
+      "recommended_for": null,
+      "is_active": true,
+      "display_order": 34
     },
     {
       "model_key": "gpt-4o",
@@ -4528,6 +4606,16 @@
       "display_order": 34
     },
     {
+      "model_key": "kimi-k3:cloud",
+      "provider_key": "ollama",
+      "display_name": "Ollama Cloud Kimi K3",
+      "model_family": null,
+      "context_window": 1000000,
+      "recommended_for": null,
+      "is_active": true,
+      "display_order": 34
+    },
+    {
       "model_key": "gpt-4o-transcribe",
       "provider_key": "openai",
       "display_name": "OpenAI GPT-4o Transcribe",
@@ -4536,6 +4624,26 @@
       "recommended_for": "Second transcription fallback",
       "is_active": true,
       "display_order": 35
+    },
+    {
+      "model_key": "gemma4:cloud",
+      "provider_key": "ollama",
+      "display_name": "Ollama Cloud Gemma 4",
+      "model_family": null,
+      "context_window": 131072,
+      "recommended_for": null,
+      "is_active": true,
+      "display_order": 35
+    },
+    {
+      "model_key": "deepseek-v4.1-flash:cloud",
+      "provider_key": "ollama",
+      "display_name": "Ollama Cloud DeepSeek V4.1 Flash",
+      "model_family": null,
+      "context_window": 131072,
+      "recommended_for": null,
+      "is_active": true,
+      "display_order": 36
     },
     {
       "model_key": "eleven_multilingual_v2",
@@ -4574,8 +4682,8 @@
       "display_name": "Pre-Conversion Discernment Questions",
       "category": "analysis",
       "description": "Generates up to 3 discernment questions when transcripts are ambiguous before converting.",
-      "provider": "groq",
-      "model": "qwen/qwen3.8-27b",
+      "provider": "ollama",
+      "model": "glm-5.3:cloud",
       "api_key": null,
       "base_url": null,
       "temperature": 0.3,
@@ -4591,8 +4699,8 @@
       "display_name": "User Style Learning & Reflection",
       "category": "analysis",
       "description": "Analyzes user adjustments and conversions to extract personal style insights and preferences.",
-      "provider": "groq",
-      "model": "openai/gpt-oss-120b",
+      "provider": "ollama",
+      "model": "glm-5.3:cloud",
       "api_key": null,
       "base_url": null,
       "temperature": 0.3,
@@ -4608,8 +4716,8 @@
       "display_name": "Thought Thread Completeness Audit",
       "category": "analysis",
       "description": "Audits the extracted evidence ledger against the original source segment to ensure completeness.",
-      "provider": "fireworks",
-      "model": "accounts/fireworks/models/deepseek-v4p1-flash",
+      "provider": "ollama",
+      "model": "glm-5.3:cloud",
       "api_key": null,
       "base_url": null,
       "temperature": 0.1,
@@ -4625,8 +4733,8 @@
       "display_name": "Thought Thread Evidence Extraction",
       "category": "analysis",
       "description": "Extracts dense atomic bullet ledgers from source recordings in a Thought Thread.",
-      "provider": "fireworks",
-      "model": "accounts/fireworks/models/deepseek-v4p1-flash",
+      "provider": "ollama",
+      "model": "glm-5.3:cloud",
       "api_key": null,
       "base_url": null,
       "temperature": 0.2,
@@ -4659,8 +4767,8 @@
       "display_name": "Advanced Conversion (Research & Synthesis)",
       "category": "conversion",
       "description": "Primary model for complex conversions (academic research, course syllabus, bibliography, prompts).",
-      "provider": "deepseek",
-      "model": "deepseek-flash",
+      "provider": "ollama",
+      "model": "glm-5.3:cloud",
       "api_key": null,
       "base_url": null,
       "temperature": 0.5,
@@ -4676,8 +4784,8 @@
       "display_name": "Advanced Conversion Backup",
       "category": "conversion",
       "description": "Backup model for complex conversions.",
-      "provider": "groq",
-      "model": "openai/gpt-oss-120b",
+      "provider": "ollama",
+      "model": "glm-5.3:cloud",
       "api_key": null,
       "base_url": null,
       "temperature": 0.4,
@@ -4693,8 +4801,8 @@
       "display_name": "Regular Conversion (Everyday Writing)",
       "category": "conversion",
       "description": "Primary model for standard everyday conversions (email, blog post, bullet points, summary, etc.).",
-      "provider": "fireworks",
-      "model": "accounts/fireworks/models/deepseek-v4p1-flash",
+      "provider": "ollama",
+      "model": "glm-5.3:cloud",
       "api_key": null,
       "base_url": null,
       "temperature": 0.7,
@@ -4710,8 +4818,8 @@
       "display_name": "Regular Conversion Backup",
       "category": "conversion",
       "description": "Backup model for standard conversions if primary provider is unreachable.",
-      "provider": "deepseek",
-      "model": "deepseek-flash",
+      "provider": "ollama",
+      "model": "glm-5.3:cloud",
       "api_key": null,
       "base_url": null,
       "temperature": 0.7,
@@ -4727,8 +4835,8 @@
       "display_name": "Public Developer API Conversions",
       "category": "conversion",
       "description": "Direct conversion endpoints requested by external developers using Bearer API keys.",
-      "provider": "fireworks",
-      "model": "accounts/fireworks/models/deepseek-v4p1-flash",
+      "provider": "ollama",
+      "model": "glm-5.3:cloud",
       "api_key": null,
       "base_url": null,
       "temperature": 0.7,
@@ -4744,8 +4852,8 @@
       "display_name": "Slide Deck Structure Generation",
       "category": "generation",
       "description": "Transforms transcripts into structured presentation slides with speaker notes.",
-      "provider": "fireworks",
-      "model": "accounts/fireworks/models/deepseek-v4p1-flash",
+      "provider": "ollama",
+      "model": "glm-5.3:cloud",
       "api_key": null,
       "base_url": null,
       "temperature": 0.6,
@@ -4778,8 +4886,8 @@
       "display_name": "Academic Literature Query Extraction",
       "category": "research",
       "description": "Extracts 2-3 precise academic search queries from transcripts for OpenAlex / Semantic Scholar.",
-      "provider": "groq",
-      "model": "openai/gpt-oss-120b",
+      "provider": "ollama",
+      "model": "glm-5.3:cloud",
       "api_key": null,
       "base_url": null,
       "temperature": 0.2,
@@ -4795,8 +4903,8 @@
       "display_name": "Web Evidence Search & Synthesis",
       "category": "research",
       "description": "Builds a structured web-evidence ledger using web browser search.",
-      "provider": "groq",
-      "model": "openai/gpt-oss-120b",
+      "provider": "ollama",
+      "model": "glm-5.3:cloud",
       "api_key": null,
       "base_url": null,
       "temperature": 0.3,

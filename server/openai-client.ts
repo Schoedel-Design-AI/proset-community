@@ -1,6 +1,6 @@
 import OpenAI from "openai";
 
-export type AIClientProvider = "default" | "qwen" | "deepseek" | "groq" | "fireworks";
+export type AIClientProvider = "default" | "qwen" | "deepseek" | "groq" | "fireworks" | "anthropic" | "ollama";
 
 const clientCache = new Map<AIClientProvider, OpenAI>();
 
@@ -34,6 +34,14 @@ function getDedicatedProviderBaseUrl(provider: Exclude<AIClientProvider, "defaul
       return getFirstEnvValue(["GROQ_BASE_URL"]) || "https://api.groq.com/openai/v1";
     case "fireworks":
       return getFirstEnvValue(["AI_FIREWORKS_BASE_URL", "FIREWORKS_BASE_URL"]) || "https://api.fireworks.ai/inference/v1";
+    case "anthropic":
+      // Anthropic's OpenAI-compatible endpoint (chat/completions surface); an
+      // explicit AI_ANTHROPIC_BASE_URL override wins.
+      return process.env.AI_ANTHROPIC_BASE_URL?.trim() || "https://api.anthropic.com/v1/";
+    case "ollama":
+      // Ollama Cloud serves an OpenAI-compatible surface at https://ollama.com/v1;
+      // an explicit AI_OLLAMA_BASE_URL override wins.
+      return getFirstEnvValue(["AI_OLLAMA_BASE_URL"]) || "https://ollama.com/v1";
   }
 }
 
@@ -47,6 +55,12 @@ function getDedicatedProviderApiKey(provider: Exclude<AIClientProvider, "default
       return getFirstEnvValue(["GROQ_API_KEY"]);
     case "fireworks":
       return getFirstEnvValue(["AI_FIREWORKS_API_KEY", "FIREWORKS_API_KEY"]);
+    case "anthropic":
+      return getFirstEnvValue(["AI_ANTHROPIC_API_KEY", "ANTHROPIC_API_KEY"]);
+    case "ollama":
+      // Dedicated Ollama Cloud key only. The OLLAMA_API_KEY fallback name is
+      // the standard Ollama SDK naming (docs.ollama.com/cloud).
+      return getFirstEnvValue(["AI_OLLAMA_API_KEY", "OLLAMA_API_KEY"]);
   }
 }
 
@@ -64,6 +78,14 @@ export function getOpenAIApiKey(provider: AIClientProvider = "default"): string 
       // is treated as unconfigured and omitted from the catalog (graceful
       // degradation to DeepSeek/Groq/OpenAI).
       return getDedicatedProviderApiKey("fireworks");
+    case "anthropic":
+      // Dedicated key only (same rule as Fireworks): an OpenAI key would 401
+      // against Anthropic's endpoint on every call.
+      return getDedicatedProviderApiKey("anthropic");
+    case "ollama":
+      // Dedicated key only (same rule as Anthropic/Fireworks): an OpenAI key
+      // would 401 against Ollama Cloud on every call.
+      return getDedicatedProviderApiKey("ollama");
     default:
       return getDefaultOpenAIApiKey();
   }
@@ -79,6 +101,14 @@ export function getOpenAIBaseUrl(provider: AIClientProvider = "default"): string
       return getDedicatedProviderBaseUrl("groq") || getDefaultOpenAIBaseUrl();
     case "fireworks":
       return getDedicatedProviderBaseUrl("fireworks") || getDefaultOpenAIBaseUrl();
+    case "anthropic":
+      // Dedicated base URL only — it already carries the OpenAI-compat default;
+      // the OpenAI base URL would point at the wrong provider.
+      return getDedicatedProviderBaseUrl("anthropic");
+    case "ollama":
+      // Dedicated base URL only — it already carries the OpenAI-compat default;
+      // the OpenAI base URL would point at the wrong provider.
+      return getDedicatedProviderBaseUrl("ollama");
     default:
       return getDefaultOpenAIBaseUrl();
   }
@@ -102,6 +132,10 @@ export function getAIModel(provider: AIClientProvider): string {
       return getFirstEnvValue(["GROQ_MODEL"]) || "qwen/qwen3.8-27b";
     case "fireworks":
       return getFirstEnvValue(["AI_FIREWORKS_MODEL", "FIREWORKS_MODEL"]) || "accounts/fireworks/models/deepseek-v4p1-flash";
+    case "anthropic":
+      return getFirstEnvValue(["AI_ANTHROPIC_MODEL"]) || "claude-sonnet-5-5";
+    case "ollama":
+      return getFirstEnvValue(["AI_OLLAMA_MODEL"]) || "gemma4:cloud";
     default:
       return "gpt-5.4-mini";
   }

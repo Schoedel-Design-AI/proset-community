@@ -1,16 +1,17 @@
 export type SelfServiceModuleTier = "free" | "base" | "pro";
 export type SelfServiceModuleAccessModel = "tier" | "monthly_addon";
 
-// CE override: main's catalog minus the Music Pack. Music Pack is a hosted
-// revenue add-on (proprietary Cloudflare music generation + Stripe/RC
-// billing) deliberately excluded from the open-core — see
-// 2026-08-26 decision (Barry). The module FRAMEWORK and tier-based packs
-// (Academic Pack) stay; `monthly_addon` packs are excluded from CE exports.
 export const SELF_SERVICE_MODULE_CATALOG = {
   academic: {
     displayName: "Academic Pack",
     accessModel: "tier",
-    requiredTier: "pro",
+    // Any paying account, not just the biggest packs (Barry, 2026-11-26: "make the
+    // packs available for anyone who pays"). The ladder gate is `base`, which every
+    // account with bought AI Credits reaches — so the Academic Pack's 14 conversion
+    // types come with the $5 pack as well as the $200 one. The Pro packs still
+    // differ, but in LIMITS (longer takes, bigger files, more storage), not in which
+    // conversions exist.
+    requiredTier: "base",
     conversionTypes: [
       "academic_research",
       "statistics",
@@ -21,6 +22,24 @@ export const SELF_SERVICE_MODULE_CATALOG = {
       "essay_explainer",
       "bibliography",
       "research_questions",
+      "quiz",
+      "study_guide",
+      "rubric",
+      "flashcards",
+      "discussion_questions",
+    ],
+  },
+  saint: {
+    displayName: "Saint Pack",
+    accessModel: "tier",
+    requiredTier: "pro",
+    conversionTypes: [
+      "christian_prayer",
+      "saints_devotional_prayer",
+      "bulletin_insert",
+      "catechesis_lesson",
+      "pastoral_plan",
+      "ocia_planning",
     ],
   },
 } as const;

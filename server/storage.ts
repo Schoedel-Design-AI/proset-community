@@ -335,7 +335,20 @@ export interface IStorage {
   
   userAiModelPreferences: {
     get(userId: string): Promise<UserAiModelPreference | undefined>;
-    set(userId: string, regularModelId: string | null, advancedModelId: string | null): Promise<UserAiModelPreference>;
+    /** Persists the five-class schema (v2). `null` clears the stored preference.
+     *  Legacy v1 callers pass { regularModelId, advancedModelId }; the regular
+     *  id is stored verbatim and re-mapped to intermediate on read. */
+    set(
+      userId: string,
+      preferences: {
+        simpleModelId?: string | null;
+        intermediateModelId?: string | null;
+        regularModelId?: string | null;
+        advancedModelId?: string | null;
+        academicModelId?: string | null;
+        saintModelId?: string | null;
+      } | null,
+    ): Promise<UserAiModelPreference>;
   };
   
   bucketFiles: {

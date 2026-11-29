@@ -24,14 +24,14 @@ const i18n = read("lib/i18n.tsx");
 const catalog = read("shared/self-service-modules.ts");
 
 test("AI Configuration hides the parked Music Pack and the unshipped Saint Pack", () => {
-  const list = aiConfig.match(/const PACKS_HIDDEN_FROM_AI_CONFIG = \[([^\]]*)\]/);
-  assert.ok(list, "expected the hidden-pack list to be a named constant in ai-config.tsx");
+  const list = aiConfig.match(/const PACKS_HIDDEN_FROM_AI_CONFIG = \[([^\]]*)\] as const/);
+  assert.ok(list, "expected the hidden-pack list to be a named const constant in ai-config.tsx");
   const hidden = [...list[1].matchAll(/"([a-z]+)"/g)].map((m) => m[1]);
   assert.deepEqual(hidden, ["music", "saint"], "both unshipped packs must be hidden");
   assert.match(
     aiConfig,
-    /data\.modules\.filter\(\s*\(m: SelfServiceModuleState\) =>\s*!\(PACKS_HIDDEN_FROM_AI_CONFIG as readonly string\[\]\)\.includes\(m\?\.moduleName \?\? ""\)/,
-    "the pack list must filter the hidden packs out at the source, so no card ever renders",
+    /!packsHiddenFor\(user\?\.role\)\.includes\(m\?\.moduleName \?\? ""\)/,
+    "the pack list must filter through packsHiddenFor() at the source, so no card ever renders",
   );
 });
 

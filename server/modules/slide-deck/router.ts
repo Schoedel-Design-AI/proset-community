@@ -12,6 +12,7 @@ import {
   checkConversionLimit,
   computeConversionTokenCost,
   deductConversionTokens,
+  getEffectiveFeatureTier,
   isConversionTypeAllowed,
   TIER_CONVERSION_TYPES,
 } from "../../usage-service";
@@ -109,7 +110,13 @@ async function generateDeck(transcript: string, styleId: string, language: "en" 
     `Keep bullets scannable — short phrases, not sentences. notes holds the speaker note for that slide (may be empty).` +
     skillContext + kbContext + languageInstruction;
 
-  const routes = resolveConversionModelRouteChain("slide_deck", await getUserConversionModelPreferences(userId)).routes;
+  // "More models" gate: a stored pick pointing at a tier-locked model rides
+  // the class default, exactly like the picker payload reports.
+  const routes = resolveConversionModelRouteChain(
+    "slide_deck",
+    await getUserConversionModelPreferences(userId),
+    await getEffectiveFeatureTier(userId),
+  ).routes;
 
   let lastError: unknown = null;
   for (const route of routes) {
@@ -137,6 +144,8 @@ async function generateDeck(transcript: string, styleId: string, language: "en" 
           usage: (completion as any)?.usage ?? null,
           inputText: systemPrompt + transcript.slice(0, DECK_LIMITS.maxTranscriptChars),
           outputText: raw,
+          // Per-model credit rate: bill the resolved route's own model.
+          modelId: route.selectedModelId ?? route.model ?? null,
         });
         return { deck, tokenCost };
       }
@@ -195,12 +204,6 @@ router.post("/slide-deck", requireAuth, async (req: Request, res: Response) => {
 
     const limitCheck = await checkConversionLimit(userId, "slide_deck");
     if (!limitCheck.allowed) {
-      if (limitCheck.spendingCapReached) {
-        return res.status(429).json({
-          error: "spending_cap_reached",
-          message: "You've reached your monthly spending cap for advanced conversions.",
-        });
-      }
       return res.status(429).json({
         error: "insufficient_tokens",
         message: "You've used your monthly AI Credits. Upgrade for more credits — they reset each month.",

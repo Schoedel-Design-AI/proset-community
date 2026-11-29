@@ -6,7 +6,7 @@ import { CONVERSION_TYPES, TIER_CONVERSION_TYPES, type SubscriptionTier } from "
  *
  * The rule that matters here is the shipped gate. `/api/modules/self` returns one
  * state per shipped module only — unshipped packs are absent for every role,
- * including admins and Friends-of-Barry — so a module missing from that payload is
+ * including admins — so a module missing from that payload is
  * a module the server will refuse (`conversion_type_locked`). Offering a chip for
  * one of those types is a dead end: the user taps it and gets an error, which is
  * how the unshipped Saint Pack appeared on the Thought Thread page (Barry,

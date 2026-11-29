@@ -249,8 +249,7 @@ function normalizeDoc(data: any): any {
   
   const dateKeys = [
     "createdAt", "updatedAt", "expiresAt", "lastUsedAt", "lastBackupAt", 
-    "assignedAt", "cloudSyncGracePeriodEnd", 
-    "friendsOfBarryExpiresAt", "friendsOfBarryRenewedAt", "passwordLastChanged", 
+    "assignedAt", "cloudSyncGracePeriodEnd", "passwordLastChanged", 
     "tierCachedAt", "completedAt", "startedAt", "leaseExpiresAt",
     "committedAt", "releasedAt", "transcriptUpdatedAt", "lastConvertedAt"
   ];
@@ -3203,13 +3202,27 @@ export class FirestoreStorage implements IStorage {
         return col.get(userId);
       }
     },
-    set: async (userId: string, regularModelId: string | null, advancedModelId: string | null): Promise<UserAiModelPreference> => {
+    set: async (
+      userId: string,
+      preferences: {
+        simpleModelId?: string | null;
+        intermediateModelId?: string | null;
+        regularModelId?: string | null;
+        advancedModelId?: string | null;
+        academicModelId?: string | null;
+        saintModelId?: string | null;
+      } | null,
+    ): Promise<UserAiModelPreference> => {
       const col = this.getCol("userAiModelPreferences");
       const cleanPref = {
         id: userId,
         userId,
-        regularModelId,
-        advancedModelId,
+        simpleModelId: preferences?.simpleModelId ?? null,
+        intermediateModelId: preferences?.intermediateModelId ?? null,
+        regularModelId: preferences?.regularModelId ?? null,
+        advancedModelId: preferences?.advancedModelId ?? null,
+        academicModelId: preferences?.academicModelId ?? null,
+        saintModelId: preferences?.saintModelId ?? null,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString()
       };

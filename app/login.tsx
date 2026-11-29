@@ -58,8 +58,6 @@ export default function LoginScreen() {
   const insets = useSafeAreaInsets();
   const {
     login,
-    requestMagicLink,
-    completeMagicLink,
     register,
     logout,
     setSkipAuthRedirect,
@@ -80,7 +78,7 @@ export default function LoginScreen() {
   // same 400px ceiling on wide screens.
   const { width: windowWidth } = useWindowDimensions();
   const resetSheetWidth = Math.min(windowWidth - 32, 400);
-  const params = useLocalSearchParams<{ tab?: string; magic_token?: string; verified?: string; from?: string; returnTo?: string; plan?: string; email?: string }>();
+  const params = useLocalSearchParams<{ tab?: string; verified?: string; from?: string; returnTo?: string; plan?: string; email?: string }>();
   const fromLanding = params.from === "landing";
   const [mode, setMode] = useState<"login" | "register">(params.tab === "signup" ? "register" : "login");
   const [firstName, setFirstName] = useState("");
@@ -99,13 +97,10 @@ export default function LoginScreen() {
   const [pwCopied, setPwCopied] = useState(false);
   const [privacyExpanded, setPrivacyExpanded] = useState(false);
   const [, setWebAuthnSupported] = useState(false);
-  const [magicLinkLoading, setMagicLinkLoading] = useState(false);
-  const [magicLinkSent, setMagicLinkSent] = useState(false);
   const [successMessage, setSuccessMessage] = useState("");
   const [warningMessage, setWarningMessage] = useState("");
-  const processedMagicTokenRef = useRef<string | null>(null);
 
-  const [providers, setProviders] = useState<{ google: boolean; github: boolean; passkey: boolean; magicLink: boolean; registrationOpen: boolean }>({ google: false, github: false, passkey: true, magicLink: false, registrationOpen: true });
+  const [providers, setProviders] = useState<{ google: boolean; github: boolean; passkey: boolean; registrationOpen: boolean }>({ google: false, github: false, passkey: true, registrationOpen: true });
   const [showVerificationPrompt, setShowVerificationPrompt] = useState(false);
   const [verificationResending, setVerificationResending] = useState(false);
   const [verificationResent, setVerificationResent] = useState(false);
@@ -169,7 +164,6 @@ export default function LoginScreen() {
             google: typeof data.google === "boolean" ? data.google : prev.google,
             github: typeof data.github === "boolean" ? data.github : prev.github,
             passkey: typeof data.passkey === "boolean" ? data.passkey : prev.passkey,
-            magicLink: typeof data.magicLink === "boolean" ? data.magicLink : prev.magicLink,
             registrationOpen: typeof data.registrationOpen === "boolean" ? data.registrationOpen : prev.registrationOpen,
           }));
           if (data && data.registrationOpen === false) {
@@ -180,42 +174,6 @@ export default function LoginScreen() {
     };
     fetchProviders();
   }, []);
-
-  const magicToken = typeof params.magic_token === "string" ? params.magic_token : "";
-  useEffect(() => {
-    if (!providers.magicLink || !magicToken) return;
-    if (processedMagicTokenRef.current === magicToken) return;
-    processedMagicTokenRef.current = magicToken;
-
-    setError("");
-    setMagicLinkSent(false);
-    setMagicLinkLoading(true);
-
-    completeMagicLink(magicToken)
-      .then(async () => {
-        if (Platform.OS === "web" && typeof window !== "undefined") {
-          const currentUrl = new URL(window.location.href);
-          currentUrl.searchParams.delete("magic_token");
-          const nextPath = `${currentUrl.pathname}${currentUrl.search}${currentUrl.hash}`;
-          window.history.replaceState({}, "", nextPath || "/login");
-        } else {
-          await router.replace("/login");
-        }
-      })
-      .catch((err: unknown) => {
-        const msg = err instanceof AuthError ? err.message : "Unable to complete sign-in link. Please request a new one.";
-        setError(msg);
-      })
-      .finally(() => {
-        setMagicLinkLoading(false);
-      });
-  }, [completeMagicLink, magicToken, providers.magicLink]);
-
-  useEffect(() => {
-    if (magicLinkSent) {
-      AccessibilityInfo.announceForAccessibility("Sign-in link sent. Check your email.");
-    }
-  }, [magicLinkSent]);
 
   useEffect(() => {
     if (params.verified === "true") {
@@ -409,28 +367,6 @@ export default function LoginScreen() {
       setError("Unable to reach the server. Please check your connection and try again.");
     }
     setVerificationResending(false);
-  };
-
-  const handleSendMagicLink = async () => {
-    const cleanEmail = email.trim().toLowerCase();
-    if (!cleanEmail) {
-      setError(t("login.fillAllFields"));
-      return;
-    }
-
-    setError("");
-    setMagicLinkSent(false);
-    setMagicLinkLoading(true);
-    try {
-      await requestMagicLink(cleanEmail);
-      setMagicLinkSent(true);
-    } catch (err: unknown) {
-      const authErr = err instanceof AuthError ? err : null;
-      const msg = authErr?.message || "Unable to send sign-in link right now. Please try again.";
-      setError(msg);
-    } finally {
-      setMagicLinkLoading(false);
-    }
   };
 
   const handleSubmit = async () => {
@@ -1140,28 +1076,6 @@ export default function LoginScreen() {
 
             {mode === "login" && (
               <>
-              {providers.magicLink ? (
-                <Pressable
-                  style={[styles.resendButton, (magicLinkLoading || isLoading) && { opacity: 0.6 }]}
-                  onPress={handleSendMagicLink}
-                  disabled={magicLinkLoading || isLoading}
-                  testID="send-magic-link-button"
-                  accessibilityRole="button"
-                  accessibilityLabel={magicLinkSent ? "Sign-in link sent. Check your email." : "Email me a sign-in link"}
-                >
-                  {magicLinkLoading ? (
-                    <ActivityIndicator color={Colors.primary} size="small" />
-                  ) : (
-                    <>
-                      <Feather name="mail" size={14} color={Colors.primary} />
-                      <Text style={styles.resendButtonText}>
-                        {magicLinkSent ? "Sign-in link sent" : "Email me a sign-in link"}
-                      </Text>
-                      {magicLinkSent ? <Feather name="check" size={14} color={Colors.success} /> : null}
-                    </>
-                  )}
-                </Pressable>
-              ) : null}
               <Pressable
                 onPress={handleForgotPassword}
                 style={styles.forgotPasswordButton}

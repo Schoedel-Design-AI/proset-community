@@ -280,6 +280,8 @@ class CmsService {
     switch (providerKey) {
       case "groq":
         return process.env.GROQ_API_KEY?.trim();
+      case "ollama":
+        return process.env.AI_OLLAMA_API_KEY || process.env.OLLAMA_API_KEY || undefined;
       case "fireworks":
         return (process.env.AI_FIREWORKS_API_KEY || process.env.FIREWORKS_API_KEY)?.trim();
       case "deepseek":
@@ -307,6 +309,8 @@ class CmsService {
     switch (providerKey) {
       case "groq":
         return process.env.GROQ_BASE_URL?.trim() || "https://api.groq.com/openai/v1";
+      case "ollama":
+        return process.env.AI_OLLAMA_BASE_URL?.trim() || "https://ollama.com/v1";
       case "fireworks":
         return (process.env.AI_FIREWORKS_BASE_URL || process.env.FIREWORKS_BASE_URL)?.trim() || "https://api.fireworks.ai/inference/v1";
       case "deepseek":

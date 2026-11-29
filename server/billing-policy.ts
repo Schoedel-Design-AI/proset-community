@@ -30,7 +30,13 @@ function enabledOnlyWhenExplicitlyTrue(value: string | undefined): boolean {
 
 export function getBillingPurchasePolicy(): BillingPurchasePolicy {
   return {
-    planPurchasesEnabled: enabledUnlessExplicitlyFalse(process.env.PROSET_PLAN_PURCHASES_ENABLED),
+    // Prepaid model (zero subscribers): plan checkout is PARKED unless
+    // explicitly re-enabled. This flag doubles as the kill switch — restoring
+    // subscriptions needs only PROSET_PLAN_PURCHASES_ENABLED=true on Cloud Run,
+    // no code revert. NOT a product still being sold: this helper is the
+    // parked-products semantics by design; deploy.sh still rewrites the
+    // variable, so the environment retains full control.
+    planPurchasesEnabled: enabledOnlyWhenExplicitlyTrue(process.env.PROSET_PLAN_PURCHASES_ENABLED),
     addonPurchasesEnabled: enabledUnlessExplicitlyFalse(process.env.PROSET_ADDON_PURCHASES_ENABLED),
     musicPackEnabled: enabledOnlyWhenExplicitlyTrue(process.env.MUSIC_PACK_ENABLED),
   };

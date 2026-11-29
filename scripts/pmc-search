@@ -1,0 +1,128 @@
+#!/usr/bin/env python3
+import os
+import sys
+import json
+import argparse
+import urllib.request
+import urllib.parse
+from typing import Optional, List, Dict, Any
+
+BASE_URL = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/"
+
+def get_api_key() -> Optional[str]:
+    key = os.environ.get("NCBI_API_KEY")
+    if key:
+        return key
+    key_file = os.path.expanduser("~/.ncbi/key")
+    if os.path.exists(key_file):
+        with open(key_file, "r") as f:
+            return f.read().strip()
+    return None
+
+def request_ncbi(tool: str, params: Dict[str, Any] = None) -> Dict[str, Any]:
+    key = get_api_key()
+    params = params or {}
+    if key:
+        params["api_key"] = key
+    
+    url = f"{BASE_URL}{tool}"
+    if params:
+        url += "?" + urllib.parse.urlencode(params)
+    
+    try:
+        with urllib.request.urlopen(url) as response:
+            content = response.read().decode("utf-8")
+            return json.loads(content)
+    except Exception as e:
+        print(f"Error calling NCBI API ({tool}): {e}", file=sys.stderr)
+        sys.exit(1)
+
+def main():
+    parser = argparse.ArgumentParser(description="PMC Research CLI")
+    subparsers = parser.add_subparsers(dest="command", required=True)
+
+    # Search
+    search_p = subparsers.add_parser("search", help="Search PMC for open access works")
+    search_p.add_argument("query", help="Search keywords")
+    search_p.add_argument("--limit", type=int, default=5, help="Limit results (default: 5)")
+
+    # Summary
+    sum_p = subparsers.add_parser("summary", help="Get summary for a PMCID")
+    sum_p.add_argument("pmcid", help="PMCID (e.g., PMC1234567)")
+
+    # Fulltext link
+    link_p = subparsers.add_parser("link", help="Get the full-text URL for a PMCID")
+    link_p.add_argument("pmcid", help="PMCID")
+
+    # Convert
+    conv_p = subparsers.add_parser("convert", help="Convert between PMID and PMCID")
+    conv_p.add_argument("id", help="The ID to convert (PMID or PMCID)")
+
+    args = parser.parse_args()
+
+    if args.command == "search":
+        search_data = request_ncbi("esearch.fcgi", {
+            "db": "pmc",
+            "term": args.query,
+            "retmode": "json",
+            "retmax": args.limit
+        })
+        id_list = search_data.get("esearchresult", {}).get("idlist", [])
+        
+        if not id_list:
+            print("No results found.")
+            return
+
+        summary_data = request_ncbi("esummary.fcgi", {
+            "db": "pmc",
+            "id": ",".join(id_list),
+            "retmode": "json"
+        })
+        
+        results = summary_data.get("result", {})
+        for pid in id_list:
+            doc = results.get(pid, {})
+            title = doc.get("title") or doc.get("fields", {}).get("title", "Unknown Title")
+            print(f"PMCID: {pid} | {title}")
+
+    elif args.command == "summary":
+        data = request_ncbi("esummary.fcgi", {
+            "db": "pmc",
+            "id": args.pmcid,
+            "retmode": "json"
+        })
+        print(json.dumps(data, indent=2))
+
+    elif args.command == "link":
+        pmcid_clean = args.pmcid.upper().replace("PMC", "")
+        print(f"Web: https://www.ncbi.nlm.nih.gov/pmc/articles/PMC{pmcid_clean}/")
+        print(f"PDF: https://www.ncbi.nlm.nih.gov/pmc/articles/PMC{pmcid_clean}/pdf/")
+
+    elif args.command == "convert":
+        # Try converting as PMID to PMCID
+        pmid_res = request_ncbi("esearch.fcgi", {
+            "db": "pmc",
+            "term": f"{args.id}[PMID]",
+            "retmode": "json"
+        })
+        id_list = pmid_res.get("esearchresult", {}).get("idlist", [])
+        pmcid = id_list[0] if id_list else None
+        
+        if pmcid:
+            print(f"PMID {args.id} -> PMCID: {pmcid}")
+        else:
+            # Try converting as PMCID to PMID
+            pmcid_res = request_ncbi("esearch.fcgi", {
+                "db": "pubmed",
+                "term": f"{args.id}[PMCID]",
+                "retmode": "json"
+            })
+            id_list = pmcid_res.get("esearchresult", {}).get("idlist", [])
+            pmid = id_list[0] if id_list else None
+            if pmid:
+                print(f"PMCID {args.id} -> PMID: {pmid}")
+            else:
+                print("Could not convert ID. Please check if it is a valid PMID or PMCID.")
+
+if __name__ == "__main__":
+    main()

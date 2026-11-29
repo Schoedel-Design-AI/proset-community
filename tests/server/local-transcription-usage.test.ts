@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 
 import { TRANSCRIPTION_TOKENS_PER_SECOND } from "../../shared/plan-limits";
 import {
   chargeLocalTranscription,
   isLocalTranscriptionAlreadyCharged,
   normalizeLocalTranscriptionDuration,
+  onDeviceTranscriptionGate,
   type LocalTranscriptionChargeDeps,
   type LocalTranscriptionChargeResult,
 } from "../../server/modules/recordings/local-transcription-usage";
@@ -191,6 +194,43 @@ test("a limit failure reports the cloud cost without deducting or marking", asyn
   }
   assert.equal(calls.deductions.length, 0);
   assert.equal(calls.updates.length, 0);
+});
+
+test("on-device transcription is Pro-only: the gate reads the feature tier", () => {
+  // On-device (cloud-less) whisper is part of "More models + Pro limits"
+  // (Barry, 2026-11-26). Free and base feature tiers transcribe via the cloud
+  // static path — Groq, untouched — and get the 403 backstop here.
+  assert.deepEqual(onDeviceTranscriptionGate("pro"), { allowed: true, code: null });
+  assert.deepEqual(onDeviceTranscriptionGate("free"), {
+    allowed: false,
+    code: "pro_required",
+  });
+  assert.deepEqual(onDeviceTranscriptionGate("base"), {
+    allowed: false,
+    code: "pro_required",
+  });
+  assert.deepEqual(onDeviceTranscriptionGate(null), { allowed: false, code: "pro_required" });
+  assert.deepEqual(onDeviceTranscriptionGate(undefined), { allowed: false, code: "pro_required" });
+});
+
+test("the route wires the Pro gate; the cloud static path stays untouched", () => {
+  // Source-read contract over server/modules/recordings/router.ts.
+  const router = readFileSync(
+    path.resolve(import.meta.dirname, "../../server/modules/recordings/router.ts"),
+    "utf8",
+  );
+  const route = router.slice(router.indexOf("/recordings/:id/transcribe-local-usage"));
+  assert.match(route, /getEffectiveFeatureTier\(userId\)/, "the gate reads the feature tier");
+  assert.match(route, /onDeviceTranscriptionGate\(featureTier\)/);
+  assert.match(route, /status\(403\)/, "non-Pro gets 403, never a silent charge");
+  assert.match(route, /pro_required/, "stable code so the client can branch");
+  assert.match(route, /More models/, "the denial names the perk");
+  // The cloud stored-audio transcription path must not consult this gate.
+  const cloudRoute = router.slice(
+    router.indexOf("checkTranscriptionLimit(userId, durationSeconds)"),
+    router.indexOf("/recordings/:id/transcribe-local-usage"),
+  );
+  assert.ok(cloudRoute.length > 0 && !cloudRoute.includes("onDeviceTranscriptionGate"), "cloud path untouched");
 });
 
 test("duration normalisation accepts numeric values and whole-number strings", () => {

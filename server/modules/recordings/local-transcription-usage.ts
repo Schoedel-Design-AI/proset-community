@@ -50,6 +50,26 @@ export type LocalTranscriptionChargeResult =
       usage: UserUsageSummary;
     };
 
+export type OnDeviceTranscriptionGateResult = {
+  allowed: boolean;
+  /** Stable code when denied, so the client can branch on it. */
+  code: "pro_required" | null;
+};
+
+/**
+ * ON-DEVICE (cloud-less) transcription is PRO-ONLY (Barry, 2026-11-26). It is
+ * part of "More models + Pro limits": only the Pro FEATURE tier — the
+ * $100/$200 packs' recorded unlock, read by getEffectiveFeatureTier — may use
+ * it. Free/base feature tiers always transcribe through the cloud static path
+ * (Groq, 10 tokens/s, untouched), so the gate denies here with 403 `pro_required`
+ * as the server-side backstop behind the client's capability check.
+ */
+export function onDeviceTranscriptionGate(
+  featureTier: string | null | undefined,
+): OnDeviceTranscriptionGateResult {
+  return featureTier === "pro" ? { allowed: true, code: null } : { allowed: false, code: "pro_required" };
+}
+
 /**
  * Normalise a client-supplied on-device duration. Returns a whole number of
  * seconds greater than zero, or null when the value is not a finite positive

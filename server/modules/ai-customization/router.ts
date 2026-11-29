@@ -89,8 +89,11 @@ router.put("/ai/model-preferences", requireAuth, async (req: Request, res: Respo
       return res.status(400).json({ error: "That advanced conversion model is not valid." });
     }
 
+    // The stored schema is the five-class v2 shape; the CE editor only writes the
+    // two legacy buckets, so the other three are carried through untouched.
     const merged: UserConversionModelPreferences = {
-      regularModelId: nextRegularModelId === undefined ? current.regularModelId : nextRegularModelId,
+      ...current,
+      regularModelId: nextRegularModelId === undefined ? current.regularModelId ?? null : nextRegularModelId,
       advancedModelId: nextAdvancedModelId === undefined ? current.advancedModelId : nextAdvancedModelId,
     };
 
@@ -105,9 +108,9 @@ router.put("/ai/model-preferences", requireAuth, async (req: Request, res: Respo
     }
 
     if (!merged.regularModelId && !merged.advancedModelId) {
-      await storage.userAiModelPreferences.set(userId, null, null);
+      await storage.userAiModelPreferences.set(userId, null);
     } else {
-      await storage.userAiModelPreferences.set(userId, merged.regularModelId || null, merged.advancedModelId || null);
+      await storage.userAiModelPreferences.set(userId, merged);
     }
 
     res.json({ ok: true });

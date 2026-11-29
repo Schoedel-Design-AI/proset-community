@@ -105,7 +105,7 @@ test("unmetered usage is recorded on every skipped charge, and can never block o
   // never break the work it observes. Sliced between declarations because the
   // function's own parameter type block also ends in a brace.
   const ledgerStart = usageService.indexOf("async function recordUnmeteredUsage");
-  const ledgerEnd = usageService.indexOf("async function getFriendsOfBarryTermSummary");
+  const ledgerEnd = usageService.indexOf("const TIER_CACHE_TTL_MS");
   assert.ok(ledgerStart > -1 && ledgerEnd > ledgerStart, "recordUnmeteredUsage must be findable");
   const ledger = usageService.slice(ledgerStart, ledgerEnd);
   assert.match(ledger, /try \{/, "the ledger write must be guarded");

@@ -173,21 +173,38 @@ test("every settings back arrow goes UP a level, never back through history", as
   }
 });
 
-test("a paying account's subscription table demotes the Free tier to a footnote", async () => {
+test("the subscription panel sells AI Credits, not plans", async () => {
   const panel = stripComments(await read("app/settings/_subscription-panel.tsx"));
-  // The Free tier has no action on this screen, so as a full card it only
-  // enumerates what a paying customer does NOT have and puts a downgrade in
-  // front of the account the panel exists to retain.
+  // Prepaid model (2026-11-26): the panel's product is the one-time AI Credit
+  // pack ladder, rendered for EVERY tier — the old "paying account" split, the
+  // plan-card loop and the demoted Free-tier footnote row all retired with the
+  // subscription. What must hold now: the balance card is always shown, and the
+  // packs are not gated on a plan.
   assert.match(
     panel,
-    /isPayingAccount \? \(\["base", "pro"\] as PublicTier\[\]\) : \(\["free", "base", "pro"\] as PublicTier\[\]\)/,
-    "the table must lead with the buyable plans for a paying account",
+    /TOKEN_PACK_IDS\.map\(/,
+    "the panel must render the AI Credit pack ladder",
   );
-  assert.match(panel, /styles\.footnoteRow/, "the Free tier needs its demoted footnote row");
   assert.match(
     panel,
-    /const isPayingAccount = planActive/,
-    "the split must follow the account's billing source, not the environment",
+    /language === "es" \? "Créditos de IA" : "AI Credits"/,
+    "the balance card must name the currency users are buying",
+  );
+  assert.doesNotMatch(
+    panel,
+    /isPayingAccount \? \(\["base", "pro"\]/,
+    "the retired plan table must not come back",
+  );
+  assert.doesNotMatch(
+    panel,
+    /planPurchasesEnabled/,
+    "credit packs must never be gated on the parked plan flag",
+  );
+  // The pack row's Buy button posts the one-time checkout for that exact pack.
+  assert.match(
+    panel,
+    /beginAddonCheckout\("tokens", packId, `tokens-\$\{packId\}`\)/,
+    "each pack row must start its own one-time purchase",
   );
 });
 

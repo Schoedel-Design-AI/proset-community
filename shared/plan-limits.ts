@@ -30,8 +30,9 @@ export const PLAN_PRICES: Record<SubscriptionTier, { monthlyPrice: number; yearl
 
 /**
  * Monthly token allowance per tier. Tokens measure the AI processing a
- * recording or conversion uses: transcriptions are charged 2 tokens per second
- * of audio, conversions are charged their actual model input+output tokens.
+ * recording or conversion uses: transcriptions are charged 10 tokens per
+ * second of audio, conversions are charged their actual model input+output
+ * tokens (scaled by the conversion model's per-model credit multiplier).
  */
 export const TIER_TOKEN_ALLOWANCES: Record<SubscriptionTier, number> = {
   free: 10000,
@@ -57,13 +58,15 @@ export const TIER_TOKEN_ALLOWANCES: Record<SubscriptionTier, number> = {
  *   rate or the hedge shape changes.
  * - Original code (pre-launch): 1 token/sec. Diverged from the design without a
  *   deliberate reconciliation; caught during the 2026-09-17 launch review.
- * - Current: 2 tokens/sec — halfway between the two. Cuts worst-case exposure
- *   in half while still promising a Pro subscriber ~27.8 hours of transcription
- *   per month, which comfortably covers a full work week of meetings. Any change
+ * - Current: 10 tokens/sec (2026-11-25, Barry decision): at 2/sec the 10,000
+ *   free credits covered ~83 minutes of audio per month — too generous. At
+ *   10/sec the same allowance covers ~17 minutes, leaving most of the trial
+ *   for conversions, and purchased packs burn proportionally faster on
+ *   transcription too. Any change
  *   to this constant is a business decision (allowance vs margin vs promise);
  *   do not tune it as a code cleanup.
  */
-export const TRANSCRIPTION_TOKENS_PER_SECOND = 2;
+export const TRANSCRIPTION_TOKENS_PER_SECOND = 10;
 
 /**
  * Per-tier media ceilings.

@@ -2,8 +2,14 @@
  * research-sources.ts — Academic source pipeline for the research_forms types.
  *
  * Two channels feed the source-verification ledger:
- *   1. Academic channel (always on): OpenAlex + Semantic Scholar — peer-reviewed
- *      literature only, merged by DOI, deduped, ranked by citation count.
+ *   1. Academic channel (always on): OpenAlex + Semantic Scholar + ERIC +
+ *      Crossref + PubMed + Springer + CORE — peer-reviewed journal literature
+ *      only, merged by DOI, deduped, filtered to complete citations. ERIC,
+ *      Crossref, and PubMed are keyless; OpenAlex works keyless (reduced
+ *      budget) and Semantic Scholar keyless at 1 req/s. Keyed-dormant:
+ *      Springer (free Basic key, SPRINGER_API_KEY) and CORE (stays dormant for
+ *      Proset — licensing, see coreSearch). Each logs its absence instead of
+ *      failing.
  *   2. Web channel (user toggle, handled in routes.ts via Groq browser_search):
  *      primary sources / public opinion. Web results that look like academic
  *      literature (DOI present or publisher-domain) are REJECTED by
@@ -17,7 +23,10 @@
  *     that source cannot be used").
  *
  * Costs: OpenAlex free tier ($1/day ≈ 1,000 searches with a free key; keyless
- * works at 1/10 budget). Semantic Scholar: $0, 1 req/sec with key.
+ * works at 1/10 budget). Semantic Scholar: $0, 1 req/sec with key. ERIC: $0,
+ * no key, no citation counts. Crossref: $0, polite pool with mailto. PubMed
+ * E-utilities: $0, 3 req/s guideline without an NCBI key. CORE: $0 with a
+ * free key.
  */
 
 /**
@@ -55,8 +64,16 @@ export interface ResearchSource {
   /** True when this record carries enough metadata for a complete citation. */
   citable: boolean;
   /** Which API produced the record. */
-  provider: "openalex" | "semanticscholar";
+  /**
+   * Which API produced the record.
+   * Keyless: eric, crossref, pubmed, openalex (openalex works keyless at
+   * reduced budget). Keyed: semanticscholar, core (CORE pending a free
+   * core.ac.uk key — provider skips silently + logs when unset).
+   */
+  provider: "openalex" | "semanticscholar" | "eric" | "crossref" | "pubmed" | "springer" | "core";
   abstract?: string | null;
+  /** Open-access full-text URL (OpenAlex open_access / S2 openAccessPdf). Null = OA status unknown/absent. */
+  oaUrl?: string | null;
 }
 
 const OPENALEX_BASE = "https://api.openalex.org";
@@ -67,7 +84,13 @@ function getS2ApiKey(): string | undefined {
 }
 
 function getOpenAlexApiKey(): string | undefined {
-  return process.env.OPENALEX_API_KEY?.trim() || undefined;
+  const key = process.env.OPENALEX_API_KEY?.trim();
+  if (key) return key;
+  try {
+    return require('fs').readFileSync(require('os').homedir() + '/.openalex/key', 'utf8').trim();
+  } catch {
+    return undefined;
+  }
 }
 
 /** Domains that are NEVER allowed as sources (user ruling). */
@@ -313,7 +336,7 @@ async function openAlexSearch(query: string, perPage = 15): Promise<ResearchSour
     //   - primary_location.source.type:journal (established journals only)
     //   - has_doi:true (verifiable DOI required)
     //   - is_retracted:false (no retracted works)
-    select: "id,doi,title,publication_year,authorships,primary_location,cited_by_count,abstract_inverted_index",
+    select: "id,doi,title,publication_year,authorships,primary_location,cited_by_count,abstract_inverted_index,open_access",
   });
   const key = getOpenAlexApiKey();
   if (key) params.set("api_key", key);
@@ -333,7 +356,8 @@ async function openAlexSearch(query: string, perPage = 15): Promise<ResearchSour
       publication_year?: number | null;
       cited_by_count?: number;
       authorships?: { author?: { display_name?: string } }[];
-      primary_location?: { source?: { display_name?: string | null; host_organization_name?: string | null } | null } | null;
+      primary_location?: { pdf_url?: string | null; source?: { display_name?: string | null; host_organization_name?: string | null } | null } | null;
+      open_access?: { is_oa?: boolean; oa_url?: string | null } | null;
       abstract_inverted_index?: Record<string, number[]> | null;
     }[];
   };
@@ -348,16 +372,135 @@ async function openAlexSearch(query: string, perPage = 15): Promise<ResearchSour
       url: w.doi || null,
       venue: source?.display_name || null,
       publisher: source?.host_organization_name || null,
-      citationCount: w.cited_by_count || 0,
+      oaUrl: w.open_access?.oa_url || w.primary_location?.pdf_url || null,
+      citationCount: w.cited_by_count ?? 0,
       provider: "openalex",
-      abstract: reconstructAbstract(w.abstract_inverted_index ?? null),
+      abstract: w.abstract_inverted_index ? reconstructAbstract(w.abstract_inverted_index) : null,
     };
-    // Relevance gate: drop results that don't share a significant term with
-    // the query in title/abstract (full-text search matches citations too).
     if (!isTopicallyRelevant(src, query)) continue;
     out.push({ ...src, citable: isCitable(src) });
   }
   return out;
+}
+
+// ---------------------------------------------------------------------------
+// Springer Nature (v1.2, 2026-11-25). Free Basic tier after registration at
+// dev.springernature.com — 500 hits/day per API, 100 hits/min throttling,
+// single key, NO academic-domain requirement and no CORE-style product licence
+// conversation (Basic tier terms cover developer API use). The Premium TDM
+// tier (full subscription full text) is NOT wired: keep the boundary unless
+// Springer grants it.
+//
+// Endpoint choice, verified live 2026-11-25: the Meta API's relevance ranking
+// floods book chapters (75 records probed across 3 pages for tutoring queries
+// — ALL publicationType Book, advance-dated 2027 chapters on top), so Meta is
+// the FALLBACK search surface. The Open Access API is the primary: its subset
+// is journals only and every record carries full text, which also sets oaUrl.
+// The Basic key must be subscribed to each API in the portal (401 otherwise);
+// subscription is per-API with the same key.
+// ---------------------------------------------------------------------------
+
+const SPRINGER_OA_BASE = "https://api.springernature.com/openaccess/json";
+const SPRINGER_META_BASE = "https://api.springernature.com/meta/v2/json";
+
+export interface SpringerDoc {
+  title?: string;
+  doi?: string | null;
+  publicationName?: string | null;
+  publicationDate?: string | null;
+  onlineDate?: string | null;
+  contentType?: string | null;
+  genre?: string | null;
+  /** Meta API: "Journal" for journal articles, "Book" for chapters/protocols (verified live 2026-11-25). */
+  publicationType?: string | null;
+  /** "true"/"false" string flag for open access. */
+  openaccess?: string | boolean | null;
+  creators?: { name?: string }[] | null;
+  abstract?: string | null;
+  publisher?: string | null;
+  url?: string | null;
+}
+
+export function springerDocsToSources(docs: SpringerDoc[], query: string): ResearchSource[] {
+  const out: ResearchSource[] = [];
+  for (const d of docs || []) {
+    // Peer-review approximation: journal articles only — Meta documents are
+    // flooded with book chapters ("Chapter ..." contentTypes) by relevance,
+    // and publicationType is the field the API itself uses for books vs
+    // journals (facet vocabulary: Journal | Book).
+    if (d.publicationType !== "Journal") continue;
+    if (d.genre === "ConferencePaper") continue;
+    const oaFull = d.openaccess === true || String(d.openaccess) === "true";
+    const authors = (d.creators || []).map((c) => c.name || "").filter(Boolean);
+    const year = Number((d.publicationDate || d.onlineDate || "").slice(0, 4)) || null;
+    const src: Omit<ResearchSource, "citable"> = {
+      title: d.title || "",
+      authors,
+      year,
+      doi: d.doi || null,
+      url: d.doi || null,
+      venue: d.publicationName || null,
+      publisher: d.publisher || "Springer Nature",
+      citationCount: 0, // Meta API exposes no citation counts
+      provider: "springer",
+      abstract: d.abstract || null,
+      oaUrl: oaFull ? d.url || null : null, // OA article page = readable full-text location
+    };
+    if (!isTopicallyRelevant(src, query)) continue;
+    out.push({ ...src, citable: isCitable(src) });
+  }
+  return out;
+}
+
+export async function springerSearch(query: string, limit = 15): Promise<ResearchSource[]> {
+  const key = process.env.SPRINGER_API_KEY?.trim();
+  if (!key) {
+    // Named, not silent: Basic tier is free (500 hits/day per API, 100/min)
+    // with no academic-domain gate — activation is one key registration away.
+    // The Premium TDM (subscription-full-text) tier stays unwired regardless.
+    console.info(
+      "research-sources: Springer provider inactive — SPRINGER_API_KEY unset; free Basic key at dev.springernature.com (Basic tier 500 hits/day, no TDM)",
+    );
+    return [];
+  }
+  const auth = (base: string, extra: URLSearchParams) => {
+    const params = new URLSearchParams({ q: query, s: "1", api_key: key });
+    params.set("p", extra.get("p") || "25");
+    return `${base}?${params.toString()}`;
+  };
+  const headers = { "User-Agent": "Proset-research/1.0 (mailto:contact@schoedel.design)" };
+  const parse = async (url: string): Promise<SpringerDoc[]> => {
+    const res = await fetch(url, { headers, signal: AbortSignal.timeout(15000) });
+    if (!res.ok) {
+      if (res.status === 429) throw new Error("springer_rate_limited");
+      if (res.status === 401) throw new Error("springer_api_not_subscribed");
+      throw new Error(`springer_http_${res.status}`);
+    }
+    const data = (await res.json()) as { records?: SpringerDoc[] };
+    return data.records || [];
+  };
+  try {
+    // Primary: Open Access API — journals only, full text available (oaUrl).
+    return springerDocsToSources(await parse(auth(SPRINGER_OA_BASE, new URLSearchParams({ p: String(limit * 4) }))), query);
+  } catch (err) {
+    if (String((err as Error).message).includes("not_subscribed")) {
+      // Named, not silent: the Basic key is subscribed to another SN API
+      // (verified 2026-11-25 — Meta-only key 401s OA). One dashboard click
+      // ("Open Access API" -> subscribe) activates the primary surface with
+      // the same key and NO code change; Meta still serves as a fallback.
+      console.info("research-sources: Springer Open Access API not yet subscribed (portal dashboard) — falling back to the Meta API");
+    } else {
+      throw err;
+    }
+  }
+  // Fallback: Meta API — relevance ranking floods book chapters (verified
+  // live 2026-11-25), so fetch up to the Basic p ceiling of 25 (p>25
+  // hard-403s) and let the journal gates + relevance cut the results back.
+  // Expect few journal articles from this surface until OA is subscribed.
+  return springerDocsToSources(
+    await parse(auth(SPRINGER_META_BASE, new URLSearchParams({ p: "25" }))),
+    query,
+  );
 }
 
 async function semanticScholarSearch(query: string, limit = 15): Promise<ResearchSource[]> {
@@ -390,6 +533,7 @@ async function semanticScholarSearch(query: string, limit = 15): Promise<Researc
       publicationVenue?: { name?: string | null } | null;
       publicationTypes?: string[] | null;
       journal?: { name?: string | null } | null;
+      openAccessPdf?: { url?: string | null } | null;
       authors?: { name?: string }[];
     }[];
   };
@@ -415,6 +559,7 @@ async function semanticScholarSearch(query: string, limit = 15): Promise<Researc
       citationCount: p.citationCount || 0,
       provider: "semanticscholar",
       abstract: p.abstract || null,
+      oaUrl: p.openAccessPdf?.url || null,
     };
     // Relevance gate (same as OpenAlex): drop results whose title/abstract
     // share no significant term with the query.
@@ -424,13 +569,301 @@ async function semanticScholarSearch(query: string, limit = 15): Promise<Researc
   return out;
 }
 
+// ---------------------------------------------------------------------------
+// Additional academic providers (v1.1 batch (a), 2026-11-24). Same rules as
+// the original two: peer-reviewed journal venues only, isTopicallyRelevant
+// gate, complete-citation-or-drop (isCitable), per-provider failure isolation
+// upstream in searchAcademicSources. ERIC / Crossref / PubMed are keyless.
+//
+// CORE was dropped 2026-11-25: the individual free licence covers only
+// personal-capacity use, and CORE's terms require contacting them for a
+// licence when the data feeds a product "that might be monetised" — which is
+// Proset. The code below stays but is KEYED-DORMANT (returns [] + logs); do
+// not activate production CORE without that licence conversation. The
+// open-access full-text signal CORE would have provided comes from OpenAlex
+// (Unpaywall-enriched open_access locations) and Semantic Scholar
+// (openAccessPdf) instead — oaUrl on every record.
+// ---------------------------------------------------------------------------
+
+const CORE_BASE = "https://api.core.ac.uk/v3";
+
+export interface EricDoc {
+  id?: string;
+  title?: string;
+  author?: string[] | null;
+  publicationdateyear?: string | null;
+  source?: string | null;
+  description?: string | null;
+  doi?: string | null;
+}
+
+/** ERIC (US Dept. of Education) docs -> ResearchSource. EJ ids only: EJ = journal article; ED = documents, which fail the peer-reviewed-venue rule. */
+export function ericDocsToSources(docs: EricDoc[], query: string): ResearchSource[] {
+  const out: ResearchSource[] = [];
+  for (const d of docs || []) {
+    const id = String(d.id || "");
+    if (!id.startsWith("EJ")) continue;
+    const authors = (d.author || [])
+      .map((a) => String(a).replace(/,\s*Editor$/i, ""))
+      .filter(Boolean);
+    const year = Number(d.publicationdateyear) || null;
+    const doi = d.doi ? String(d.doi).replace(/^https?:\/\/doi\.org\//i, "") : null;
+    const src: Omit<ResearchSource, "citable"> = {
+      title: d.title || "",
+      authors,
+      year,
+      doi,
+      url: doi ? `https://doi.org/${doi}` : `https://eric.ed.gov/?id=${id}`,
+      venue: d.source || null,
+      publisher: null,
+      citationCount: 0, // ERIC exposes no citation counts
+      provider: "eric",
+      abstract: d.description || null,
+    };
+    if (!isTopicallyRelevant(src, query)) continue;
+    out.push({ ...src, citable: isCitable(src) });
+  }
+  return out;
+}
+
+export async function ericSearch(query: string, rows = 15): Promise<ResearchSource[]> {
+  const params = new URLSearchParams({
+    search: query,
+    format: "json",
+    rows: String(rows),
+    fields: "title,author,publicationdateyear,source,id,description,peerreviewed,doi",
+  });
+  const res = await fetch(`https://api.ies.ed.gov/eric/?${params.toString()}`, {
+    headers: { "User-Agent": "Proset-research/1.0 (mailto:contact@schoedel.design)" },
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!res.ok) {
+    if (res.status === 429) throw new Error("eric_rate_limited");
+    throw new Error(`eric_http_${res.status}`);
+  }
+  const data = (await res.json()) as { response?: { docs?: EricDoc[] } };
+  return ericDocsToSources(data.response?.docs || [], query);
+}
+
+export interface CrossrefItem {
+  DOI?: string;
+  title?: string[] | null;
+  author?: { given?: string; family?: string; name?: string }[] | null;
+  issued?: { "date-parts"?: number[][] | null } | null;
+  "container-title"?: string[] | null;
+  publisher?: string | null;
+  abstract?: string | null;
+  "is-referenced-by-count"?: number;
+}
+
+/** Strip JATS XML from Crossref abstracts so the relevance gate sees words, not tags. */
+export function stripJats(abstract: string | null | undefined): string | null {
+  if (!abstract) return null;
+  return abstract.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim() || null;
+}
+
+/** Crossref works -> ResearchSource. Filtered upstream to type:journal-article, which satisfies the peer-reviewed-venue rule structurally. */
+export function crossrefItemsToSources(items: CrossrefItem[], query: string): ResearchSource[] {
+  const out: ResearchSource[] = [];
+  for (const it of items || []) {
+    const authors = (it.author || [])
+      .map((a) => [a.given, a.family].filter(Boolean).join(" ") || a.name || "")
+      .filter(Boolean);
+    const year = Number(it.issued?.["date-parts"]?.[0]?.[0]) || null;
+    const src: Omit<ResearchSource, "citable"> = {
+      title: (it.title || [])[0] || "",
+      authors,
+      year,
+      doi: it.DOI || null,
+      url: it.DOI ? `https://doi.org/${it.DOI}` : null,
+      venue: (it["container-title"] || [])[0] || null,
+      publisher: it.publisher || null,
+      citationCount: it["is-referenced-by-count"] || 0,
+      provider: "crossref",
+      abstract: stripJats(it.abstract),
+    };
+    if (!isTopicallyRelevant(src, query)) continue;
+    out.push({ ...src, citable: isCitable(src) });
+  }
+  return out;
+}
+
+export async function crossrefSearch(query: string, rows = 15): Promise<ResearchSource[]> {
+  const params = new URLSearchParams({
+    query,
+    rows: String(rows),
+    filter: "type:journal-article",
+    select: "DOI,title,author,issued,container-title,publisher,abstract,is-referenced-by-count",
+    mailto: "contact@schoedel.design", // Crossref polite pool
+  });
+  const res = await fetch(`https://api.crossref.org/works?${params.toString()}`, {
+    headers: { "User-Agent": "Proset-research/1.0 (mailto:contact@schoedel.design)" },
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!res.ok) {
+    if (res.status === 429) throw new Error("crossref_rate_limited");
+    throw new Error(`crossref_http_${res.status}`);
+  }
+  const data = (await res.json()) as { message?: { items?: CrossrefItem[] } };
+  return crossrefItemsToSources(data.message?.items || [], query);
+}
+
+export interface PubMedSummaryDoc {
+  title?: string;
+  fulljournalname?: string;
+  pubdate?: string;
+  authors?: { name?: string }[] | null;
+  articleids?: { idtype?: string; value?: string }[] | null;
+}
+
+/** PubMed esummary docs -> ResearchSource. PMID-anchored; year parsed from pubdate ("2026 Jan 15" | "2026"). */
+export function pubMedDocsToSources(docs: Record<string, PubMedSummaryDoc>, uids: string[], query: string): ResearchSource[] {
+  const out: ResearchSource[] = [];
+  for (const uid of uids || []) {
+    const d = (docs || {})[uid] as PubMedSummaryDoc | undefined;
+    if (!d) continue;
+    const year = Number(String(d.pubdate || "").slice(0, 4)) || null;
+    const doi = (d.articleids || []).find((a) => a.idtype === "doi")?.value || null;
+    const src: Omit<ResearchSource, "citable"> = {
+      title: d.title || "",
+      authors: (d.authors || []).map((a) => a.name || "").filter(Boolean),
+      year,
+      doi,
+      url: doi ? `https://doi.org/${doi}` : `https://pubmed.ncbi.nlm.nih.gov/${uid}/`,
+      venue: d.fulljournalname || null,
+      publisher: null,
+      citationCount: 0, // esummary carries no citation counts
+      provider: "pubmed",
+      // Abstract omitted in v1 (needs a third efetch call); the relevance gate
+      // still works off titles. Revisit when CORE full-text lands.
+      abstract: null,
+    };
+    if (!isTopicallyRelevant(src, query)) continue;
+    out.push({ ...src, citable: isCitable(src) });
+  }
+  return out;
+}
+
+let pubmedLastCallAt = 0;
+let pubmedChain: Promise<void> = Promise.resolve();
+/** NCBI guideline: <=3 req/s without a key. Multi-query runs burst CONCURRENTLY, so throttle through a serialized chain, >=350ms apart. */
+function pubmedThrottle(): Promise<void> {
+  pubmedChain = pubmedChain.then(async () => {
+    const wait = 350 - (Date.now() - pubmedLastCallAt);
+    if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+    pubmedLastCallAt = Date.now();
+  });
+  return pubmedChain;
+}
+
+export async function pubMedSearch(query: string, retmax = 15): Promise<ResearchSource[]> {
+  const esearch = new URLSearchParams({
+    db: "pubmed",
+    term: `${query} AND journal article[pt]`, // publication type filter = peer-reviewed-venue rule
+    retmax: String(retmax),
+    retmode: "json",
+    sort: "relevance",
+  });
+  const res1 = await pubmedThrottle().then(() =>
+    fetch(`https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?${esearch.toString()}`, {
+      headers: { "User-Agent": "Proset-research/1.0 (mailto:contact@schoedel.design)" },
+      signal: AbortSignal.timeout(15000),
+    }),
+  );
+  if (!res1.ok) {
+    if (res1.status === 429) throw new Error("pubmed_rate_limited");
+    throw new Error(`pubmed_http_${res1.status}`);
+  }
+  const search = (await res1.json()) as { esearchresult?: { idlist?: string[] } };
+  const uids = search.esearchresult?.idlist || [];
+  if (uids.length === 0) return [];
+  const esummary = new URLSearchParams({ db: "pubmed", id: uids.join(","), retmode: "json" });
+  const res2 = await pubmedThrottle().then(() =>
+    fetch(`https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi?${esummary.toString()}`, {
+      headers: { "User-Agent": "Proset-research/1.0 (mailto:contact@schoedel.design)" },
+      signal: AbortSignal.timeout(15000),
+    }),
+  );
+  if (!res2.ok) {
+    if (res2.status === 429) throw new Error("pubmed_rate_limited");
+    throw new Error(`pubmed_http_${res2.status}`);
+  }
+  const data = (await res2.json()) as { result?: { uids?: string[] } & Record<string, PubMedSummaryDoc> };
+  return pubMedDocsToSources(data.result || {}, data.result?.uids || uids, query);
+}
+
+export interface CoreWorkItem {
+  title?: string;
+  authors?: (string | { name?: string })[] | null;
+  yearPublished?: number | string | null;
+  doi?: string | null;
+  publisher?: string | null;
+  journals?: { title?: string }[] | null;
+  abstract?: string | null;
+}
+
+/** CORE v3 works -> ResearchSource. Peer-reviewed-venue approximation: keep only items that carry BOTH a DOI and a journal name (CORE also indexes theses/reports, which this drops). */
+export function coreItemsToSources(items: CoreWorkItem[], query: string): ResearchSource[] {
+  const out: ResearchSource[] = [];
+  for (const it of items || []) {
+    if (!it.doi || !(it.journals || []).length) continue;
+    const authors = (it.authors || [])
+      .map((a) => (typeof a === "string" ? a : a?.name || ""))
+      .filter(Boolean);
+    const year = Number(it.yearPublished) || null;
+    const src: Omit<ResearchSource, "citable"> = {
+      title: it.title || "",
+      authors,
+      year,
+      doi: it.doi || null,
+      url: `https://doi.org/${it.doi}`,
+      venue: (it.journals || [])[0]?.title || null,
+      publisher: it.publisher || null,
+      citationCount: 0, // CORE v3 exposes no citation counts
+      provider: "core",
+      abstract: it.abstract || null,
+    };
+    if (!isTopicallyRelevant(src, query)) continue;
+    out.push({ ...src, citable: isCitable(src) });
+  }
+  return out;
+}
+
+export async function coreSearch(query: string, limit = 15): Promise<ResearchSource[]> {
+  const key = process.env.CORE_API_KEY?.trim();
+  if (!key) {
+    // Named, not silent, and licensing-honest: the personal-use tier is for
+    // individual capacity only; a product must contact CORE for a licence
+    // (core.ac.uk/terms §3). Never activate for Proset without that.
+    console.info(
+      "research-sources: CORE provider inactive — individual licence is personal-use only; a monetisable product needs a CORE licence conversation (core.ac.uk/terms)",
+    );
+    return [];
+  }
+  const params = new URLSearchParams({ q: query, limit: String(limit) });
+  const res = await fetch(`${CORE_BASE}/search/works?${params.toString()}`, {
+    headers: {
+      Authorization: `Bearer ${key}`,
+      "User-Agent": "Proset-research/1.0 (mailto:contact@schoedel.design)",
+    },
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!res.ok) {
+    if (res.status === 429) throw new Error("core_rate_limited");
+    throw new Error(`core_http_${res.status}`);
+  }
+  const data = (await res.json()) as { results?: CoreWorkItem[] };
+  return coreItemsToSources(data.results || [], query);
+}
+
+
 function normalizeDoi(doi: string | null): string | null {
   if (!doi) return null;
   return doi.replace(/^https?:\/\/doi\.org\//i, "").trim().toLowerCase();
 }
 
-/** Merge OpenAlex + S2 results: dedupe by DOI, keep the richer record. */
-export function mergeByDoi(openAlex: ResearchSource[], s2: ResearchSource[]): ResearchSource[] {
+/** Merge any number of provider result groups: dedupe by DOI, keep the richer record. */
+export function mergeByDoi(...groups: ResearchSource[][]): ResearchSource[] {
   const byDoi = new Map<string, ResearchSource>();
   const noDoi: ResearchSource[] = [];
 
@@ -445,13 +878,14 @@ export function mergeByDoi(openAlex: ResearchSource[], s2: ResearchSource[]): Re
       byDoi.set(doi, src);
       return;
     }
-    // Keep the record with more complete metadata.
+    // Keep the record with more complete metadata (OA link counts — an earlier
+    // provider's open_access location must not vanish at merge).
     const score = (r: ResearchSource) =>
-      (r.abstract ? 1 : 0) + (r.venue ? 1 : 0) + Math.min(r.citationCount, 1000) / 1000;
+      (r.abstract ? 1 : 0) + (r.venue ? 1 : 0) + (r.oaUrl ? 1 : 0) + Math.min(r.citationCount, 1000) / 1000;
     if (score(src) > score(existing)) byDoi.set(doi, src);
   };
 
-  for (const s of [...openAlex, ...s2]) mergeInto(s);
+  for (const s of groups.flat()) mergeInto(s);
   const merged = [...Array.from(byDoi.values()), ...noDoi];
   // Rank: citable first, then by citation count desc.
   return merged.sort((a, b) => {
@@ -468,34 +902,127 @@ export function formatDoi(doi: string | null): string | null {
 export interface AcademicSearchOptions {
   /** Number of results per API (default 15 each). */
   perProvider?: number;
-  /** Max results after merge/dedupe (default 20). */
+  /** Max results after merge/dedupe (default 60 — was 20; the 20-cap was the myopia bound in the 2026-11-24 structured review). */
   maxResults?: number;
+  /** Inclusive publication-year window requested by the user (e.g. "2025-2026"). */
+  yearFrom?: number;
+  yearTo?: number;
+  /** Rank by recency (year desc) within each provider instead of citation count — new work has near-zero citations. */
+  recencyFirst?: boolean;
 }
 
 /**
- * Run the academic channel for one query: OpenAlex + S2 in parallel, merged by
- * DOI, filtered to citable records, capped at maxResults (default 20).
+ * Detect a publication-year window in a transcript: an explicit range
+ * ("2025-2026", "2024 to 2026", "between 2023 and 2025", en/em dashes all
+ * accepted) wins; otherwise >=2 distinct years in 2020-2035 imply a window.
+ * Single isolated year mentions are ambiguous ("a 2023 study") and return null.
+ */
+export function extractYearWindow(
+  transcript: string,
+): { yearFrom: number; yearTo: number } | null {
+  const nowMax = new Date().getFullYear() + 1;
+  const range = transcript.match(/\b(20[0-2][0-9])\s*(?:-|–|—|to|through)\s*(20[0-2][0-9])\b/i);
+  if (range) {
+    const a = Number(range[1]);
+    const b = Number(range[2]);
+    return { yearFrom: Math.min(a, b), yearTo: Math.min(Math.max(a, b), nowMax) };
+  }
+  const years = [...transcript.matchAll(/\b(20[0-2][0-9])\b/g)]
+    .map((m) => Number(m[1]))
+    .filter((y) => y >= 2020 && y <= nowMax);
+  if (years.length >= 2) {
+    return { yearFrom: Math.min(...years), yearTo: Math.max(...years) };
+  }
+  return null;
+}
+
+/**
+ * Cap that is honest about heterogeneous providers: ERIC/PubMed/CORE report
+ * no citation counts, so a straight citation-ranked top-N slice buries them
+ * (verified live 2026-11-24: ERIC had 11 citable records, 0 survived the cap).
+ * Interleave providers round-robin — rotation order follows each provider's
+ * best-ranked record, ranking is preserved WITHIN each provider, and unused
+ * slots fall to lower-ranked providers. recencyFirst re-sorts each provider's
+ * queue year-desc before interleaving.
+ */
+export function capProviderDiverse(
+  merged: ResearchSource[],
+  cap = 20,
+  opts: { recencyFirst?: boolean } = {},
+): ResearchSource[] {
+  const ranked = merged.filter((s) => s.citable);
+  const queues = new Map<string, ResearchSource[]>();
+  for (const s of ranked) {
+    const q = queues.get(s.provider) || [];
+    q.push(s);
+    queues.set(s.provider, q);
+  }
+  if (opts.recencyFirst) {
+    for (const [provider, q] of queues) {
+      queues.set(
+        provider,
+        [...q].sort((a, b) => (b.year ?? 0) - (a.year ?? 0) || b.citationCount - a.citationCount),
+      );
+    }
+  }
+  const out: ResearchSource[] = [];
+  const taken = new Set<string>();
+  for (const s of ranked) {
+    if (out.length >= cap) break;
+    if (!taken.has(s.provider)) {
+      taken.add(s.provider);
+      for (const q of queues.values()) {
+        const next = q.shift();
+        if (next && out.length < cap) out.push(next);
+      }
+    }
+  }
+  // Drain any leftovers if cap > providers count allowed fewer passes.
+  for (const q of queues.values()) {
+    if (out.length >= cap) break;
+    let next = q.shift();
+    while (next && out.length < cap) {
+      out.push(next);
+      next = q.shift();
+    }
+  }
+  return out;
+}
+
+/**
+ * Run the academic channel for one query: all six providers in parallel
+ * (Promise.allSettled — one failing provider NEVER removes its data from the
+ * merge; a failed provider yields [] and nothing else), merged by DOI,
+ * filtered to citable records, capped provider-diverse (default 20).
  */
 export async function searchAcademicSources(
   query: string,
   options: AcademicSearchOptions = {},
 ): Promise<ResearchSource[]> {
   const perProvider = options.perProvider ?? 15;
-  const [oaResult, s2Result] = await Promise.allSettled([
+  const results = await Promise.allSettled([
     openAlexSearch(query, perProvider),
     semanticScholarSearch(query, perProvider),
+    ericSearch(query, perProvider),
+    crossrefSearch(query, perProvider),
+    pubMedSearch(query, perProvider),
+    springerSearch(query, perProvider),
+    coreSearch(query, perProvider),
   ]);
-  const openAlex = oaResult.status === "fulfilled" ? oaResult.value : [];
-  const s2Papers = s2Result.status === "fulfilled" ? s2Result.value : [];
-  const merged = mergeByDoi(openAlex, s2Papers);
-  const citable = merged.filter((s) => s.citable).slice(0, 20);
-  return citable;
+  const groups = results.map((r) => (r.status === "fulfilled" ? r.value : []));
+  const merged = mergeByDoi(...groups);
+  return capProviderDiverse(merged, 20, { recencyFirst: options.recencyFirst });
 }
 
 /**
  * Run the academic channel for MULTIPLE queries (e.g. derived from a real
- * transcript by query extraction). Each query hits both APIs; results are
- * merged by DOI and deduped, then capped at maxResults (default 20).
+ * transcript by query extraction). Each query hits all six providers; results
+ * are merged by DOI and deduped, then capped at maxResults (default 60).
+ * When a year window is requested: records outside the window are dropped
+ * FIRST, but if that filter yields fewer than 5 records the unfiltered set
+ * is kept (recency-ranked) instead — an over-narrow window must not empty
+ * the ledger, and out-of-window records carry their years so the model can
+ * disclose the gap honestly.
  */
 export async function searchAcademicSourcesMulti(
   queries: string[],
@@ -505,14 +1032,24 @@ export async function searchAcademicSourcesMulti(
   if (unique.length === 0) return [];
   const perProvider = options.perProvider ?? 15;
   const settled = await Promise.allSettled(
-    unique.map((q) => searchAcademicSources(q, { perProvider })),
+    unique.map((q) => searchAcademicSources(q, { perProvider, recencyFirst: options.recencyFirst })),
   );
   const all: ResearchSource[] = [];
   for (const r of settled) {
     if (r.status === "fulfilled") all.push(...r.value);
   }
-  const merged = mergeByDoi(all, []);
-  return merged.filter((s) => s.citable).slice(0, options.maxResults ?? 20);
+  const merged = mergeByDoi(all);
+  const cap = options.maxResults ?? 60;
+  const hasWindow = typeof options.yearFrom === "number" && typeof options.yearTo === "number";
+  if (hasWindow) {
+    const inWindow = merged.filter(
+      (s) => s.year != null && s.year >= (options.yearFrom as number) && s.year <= (options.yearTo as number),
+    );
+    if (inWindow.length >= 5) {
+      return capProviderDiverse(inWindow, cap, { recencyFirst: true });
+    }
+  }
+  return capProviderDiverse(merged, cap, { recencyFirst: hasWindow || options.recencyFirst === true });
 }
 
 /** Format the merged ledger for prompt injection. */
@@ -524,7 +1061,11 @@ export function formatLedger(sources: ResearchSource[], prefix = "S"): string {
     const locator = doi ? `https://doi.org/${doi}` : s.url;
     const venue = s.venue || s.publisher || "Unknown venue";
     const authors = s.authors.join(", ");
-    return `[${label}] ${s.title} — ${authors} (${s.year ?? "n.d."}). ${venue}. ${locator}`;
+    // OA marker: the ledger's substitute for the CORE fulltext signal — when
+    // an open-access full-text location exists, the model (and user) knows
+    // the paper is readable without a paywall before it is cited.
+    const oa = s.oaUrl ? " (open access full text)" : "";
+    return `[${label}] ${s.title} — ${authors} (${s.year ?? "n.d."}). ${venue}. ${locator}${oa}`;
   });
   return lines.join("\n");
 }

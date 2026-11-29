@@ -1,0 +1,127 @@
+#!/usr/bin/env python3
+import os
+import sys
+import json
+import argparse
+import urllib.request
+import urllib.parse
+from typing import Optional, List, Dict, Any
+
+BASE_URL = "https://api.openalex.org"
+
+def get_api_key() -> Optional[str]:
+    # Env var first
+    key = os.environ.get("OPENALEX_API_KEY")
+    if key:
+        return key
+    # File second
+    key_file = os.path.expanduser("~/.openalex/key")
+    if os.path.exists(key_file):
+        with open(key_file, "r") as f:
+            return f.read().strip()
+    return None
+
+def request_openalex(endpoint: str, params: Dict[str, Any] = None) -> Dict[str, Any]:
+    key = get_api_key()
+    if key:
+        params = params or {}
+        params["apikey"] = key
+    
+    url = f"{BASE_URL}{endpoint}"
+    if params:
+        url += "?" + urllib.parse.urlencode(params)
+    
+    try:
+        with urllib.request.urlopen(url) as response:
+            return json.loads(response.read().decode("utf-8"))
+    except Exception as e:
+        print(f"Error calling OpenAlex API: {e}", file=sys.stderr)
+        sys.exit(1)
+
+def format_work(work: Dict[str, Any]) -> str:
+    title = work.get("title", "Unknown Title")
+    year = work.get("publication_year", "N/A")
+    doi = work.get("doi", "No DOI")
+    citations = work.get("cited_by_count", 0)
+    return f"[{year}] {title} (Citations: {citations}) | DOI: {doi}"
+
+def main():
+    parser = argparse.ArgumentParser(description="OpenAlex Research CLI")
+    subparsers = parser.add_subparsers(dest="command", required=True)
+
+    # Search
+    search_p = subparsers.add_parser("search", help="Search for scholarly works")
+    search_p.add_argument("query", help="Search keywords")
+    search_p.add_argument("--limit", type=int, default=5, help="Limit results (default: 5)")
+
+    # DOI
+    doi_p = subparsers.add_parser("doi", help="Resolve a work by DOI")
+    doi_p.add_argument("doi", help="DOI string (e.g., 10.1038/s41586-020-2012-7)")
+
+    # Author
+    author_p = subparsers.add_parser("author", help="Search for authors by name")
+    author_p.add_argument("name", help="Author name")
+    author_p.add_argument("--limit", type=int, default=5, help="Limit results")
+
+    # Works
+    works_p = subparsers.add_parser("works", help="Get details for a specific work ID")
+    works_p.add_argument("work_id", help="OpenAlex Work ID")
+
+    # Citations
+    cite_p = subparsers.add_parser("cite", help="Get citations for a work")
+    cite_p.add_argument("work_id", help="OpenAlex Work ID")
+    cite_p.add_argument("--limit", type=int, default=10, help="Limit results")
+
+    # References
+    refs_p = subparsers.add_parser("refs", help="Get references for a work")
+    refs_p.add_argument("work_id", help="OpenAlex Work ID")
+    refs_p.add_argument("--limit", type=int, default=10, help="Limit results")
+
+    args = parser.parse_args()
+
+    if args.command == "search":
+        data = request_openalex("/works", {"search": args.query, "per_page": args.limit})
+        results = data.get("results", [])
+        for work in results:
+            print(format_work(work))
+
+    elif args.command == "doi":
+        # OpenAlex supports /works/doi:XXX
+        data = request_openalex(f"/works/doi:{args.doi}")
+        print(json.dumps(data, indent=2))
+
+    elif args.command == "author":
+        data = request_openalex("/authors", {"search": args.name, "per_page": args.limit})
+        results = data.get("results", [])
+        for author in results:
+            print(f"{author.get('display_name')} | ID: {author.get('id')} | Papers: {author.get('works_count')}")
+
+    elif args.command == "works":
+        data = request_openalex(f"/works/{args.work_id}")
+        print(json.dumps(data, indent=2))
+
+    elif args.command == "cite":
+        # Use the 'cited_by' filter or specific endpoint if available
+        # OpenAlex works endpoint with filter: works?filter=cites:work_id
+        data = request_openalex("/works", {"filter": f"cites:{args.work_id}", "per_page": args.limit})
+        results = data.get("results", [])
+        for work in results:
+            print(format_work(work))
+
+    elif args.command == "refs":
+        # References are usually found in the work object itself under 'references'
+        # or queried via filters.
+        data = request_openalex(f"/works/{args.work_id}")
+        refs = data.get("references", [])
+        # If the full list isn't there, the API might provide a link to the full list
+        if not refs and "references_url" in data:
+            ref_data = request_openalex(data["references_url"].split("https://api.openalex.org")[1])
+            refs = ref_data.get("results", [])
+        
+        for ref in refs[:args.limit]:
+            # Ref objects are often smaller, might need to resolve for full details
+            title = ref.get("display_name") or ref.get("title", "Unknown Title")
+            print(f"{title} | ID: {ref.get('id')}")
+
+if __name__ == "__main__":
+    main()

@@ -18,7 +18,7 @@ import {
  * The client half of the unshipped-pack gate.
  *
  * `/api/modules/self` returns a state per SHIPPED module only — unshipped packs are
- * absent for every role, admins and Friends-of-Barry included — so the state list is
+ * absent for every role, admins included — so the state list is
  * the client's source of truth for what exists. A chip for a type whose module is
  * missing from it is a dead end: the server refuses the conversion.
  *
@@ -121,10 +121,17 @@ test("an unanswered module fetch does not lock a pack the account may own", () =
 });
 
 test("unknown skips only what the tier already rules out; an answer decides again", () => {
+  // The Academic Pack is gated on `base` — any paid pack — so a Base account keeps
+  // seeing it while the server's module data is still unknown. The FREE ladder is
+  // what rules it out, so that is the tier this branch tests.
+  const freeUnknown: ConversionAccess = { tier: "free", moduleStatesLoaded: false };
+  for (const type of ACADEMIC_TYPES) {
+    assert.equal(isConversionTypeOffered(type, freeUnknown), false, `the free ladder rules out the Academic Pack: ${type}`);
+  }
   const baseUnknown: ConversionAccess = { tier: "base", moduleStatesLoaded: false };
   const baseOffered = values(filterOfferedConversionTypes(CONVERSION_TYPES, baseUnknown));
   for (const type of ACADEMIC_TYPES) {
-    assert.equal(baseOffered.includes(type), false, `the Academic Pack requires Pro: ${type}`);
+    assert.equal(baseOffered.includes(type), true, `a paid ladder keeps the Academic Pack open while unknown: ${type}`);
   }
   // Core types never depend on module data.
   assert.equal(isConversionTypeOffered("summary", baseUnknown), true);

@@ -35,7 +35,6 @@ declare global {
         cloudSyncEnabled?: number | null;
         cloudSyncGracePeriodEnd?: Date | null;
         role?: string | null;
-        friendsOfBarryExpiresAt?: Date | null;
         userNumber?: number | null;
         firstName?: string | null;
         jobType?: string | null;
@@ -88,7 +87,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
       }
 
       if (dbUser) {
-        const role = getEffectiveUserRole(dbUser.email, dbUser.role, dbUser.friendsOfBarryExpiresAt);
+        const role = getEffectiveUserRole(dbUser.email, dbUser.role);
         // Learn which surfaces this account uses (Android app / iOS app / Web).
         // Fire-and-forget: it writes at most once per surface per account and
         // must never delay or fail the request. Feedback triage reads it so an
@@ -97,7 +96,6 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
         req.user = {
           ...req.user,
           role,
-          friendsOfBarryExpiresAt: dbUser.friendsOfBarryExpiresAt ? new Date(dbUser.friendsOfBarryExpiresAt) : null,
         } as any;
         if (isAdminRole(role) && isPasswordExpired(dbUser.passwordLastChanged ? new Date(dbUser.passwordLastChanged) : null, role)) {
           await storage.users.update(req.user!.id, { forcePasswordChange: 1 });
@@ -287,7 +285,7 @@ export function setupAuthRoutes(app: IRouter) {
     const user = req.user;
     res.json({
       isAdmin: user
-        ? isAdminRole(getEffectiveUserRole(user.email, String(user.role || ""), user.friendsOfBarryExpiresAt))
+        ? isAdminRole(getEffectiveUserRole(user.email, String(user.role || "")))
         : false,
     });
   });
@@ -299,7 +297,7 @@ export function setupAuthRoutes(app: IRouter) {
         return res.status(401).json({ error: "Please sign in to continue." });
       }
 
-      const role = getEffectiveUserRole(user.email, user.role, user.friendsOfBarryExpiresAt);
+      const role = getEffectiveUserRole(user.email, user.role);
       await syncUserRole(user.id);
       const reqs = getPasswordRequirements(role);
       let twoFactorEnabled = user.twoFactorEnabled === 1;
@@ -367,7 +365,7 @@ export function setupAuthRoutes(app: IRouter) {
         const user = await storage.users.get(req.userId);
         if (!user) return res.status(404).json({ error: "User not found." });
         email = user.email;
-        role = getEffectiveUserRole(user.email, user.role, user.friendsOfBarryExpiresAt);
+        role = getEffectiveUserRole(user.email, user.role);
       }
 
       const validation = await validatePasswordPolicy(password, role, { email });
@@ -391,7 +389,7 @@ export function setupAuthRoutes(app: IRouter) {
         }
         const user = await storage.users.get(req.userId!);
         if (!user) return res.status(404).json({ error: "User not found." });
-        const role = getEffectiveUserRole(user.email, user.role, user.friendsOfBarryExpiresAt);
+        const role = getEffectiveUserRole(user.email, user.role);
         const validation = await validatePasswordPolicy(newPassword, role, { email: user.email });
         if (!validation.valid) return res.status(400).json({ error: validation.error, code: validation.code });
         const account = await storage.accounts.getByUserAndProvider(user.id, "credential");
@@ -423,7 +421,7 @@ export function setupAuthRoutes(app: IRouter) {
       if (!user) {
         return res.status(404).json({ error: "User not found." });
       }
-      const role = getEffectiveUserRole(user.email, user.role, user.friendsOfBarryExpiresAt);
+      const role = getEffectiveUserRole(user.email, user.role);
       const reqs = getPasswordRequirements(role);
       res.json({ role, requirements: reqs });
     } catch {

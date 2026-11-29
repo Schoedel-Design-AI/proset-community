@@ -6,6 +6,7 @@ import {
   TRANSCRIPTION_TOKENS_PER_SECOND,
 } from "@shared/plan-limits";
 import type { User } from "@shared/schema";
+import { getModelCreditMultiplier } from "@shared/model-credit-pricing";
 import {
   SELF_SERVICE_MODULE_CATALOG,
   getSelfServiceModuleCatalogEntry,
@@ -20,6 +21,18 @@ const MODULE_CONVERSION_TYPES: Record<string, string[]> = Object.fromEntries(
 );
 
 const ALL_MODULE_TYPES = Object.values(MODULE_CONVERSION_TYPES).flat();
+
+/**
+ * Packs that must not reach anyone yet: absent from every module state and
+ * absent from the conversion-type allowlist. The hosted build gives the super
+ * admin a preview; the CE has no super-admin surface at all, so here the gate
+ * has no exception — nobody sees or reaches an unshipped pack.
+ */
+const UNSHIPPED_MODULES = new Set<string>(["saint"]);
+
+export function isModuleShipped(moduleName: string): boolean {
+  return !UNSHIPPED_MODULES.has(moduleName);
+}
 
 export type SubscriptionTier = "free" | "base" | "pro";
 export type DisplayTier = SubscriptionTier;
@@ -72,6 +85,25 @@ export async function getUserTier(userId: string): Promise<SubscriptionTier> {
   return "pro"; // CE: no hosted plan tiers (see getUserTierFast).
 }
 
+/**
+ * The hosted build gates features on a prepaid ladder that sits above the real
+ * subscription tier; the CE has no bought plans, so the two values are the same
+ * here. Both functions exist anyway: shared call sites and the shared client
+ * contract (`featureTier` in the usage summary) must have one shape in both
+ * builds, and a CE operator granting credits should not fork that contract.
+ */
+export function effectiveFeatureTierFromBuckets(
+  tier: SubscriptionTier,
+  purchasedBalance: number | null | undefined,
+): SubscriptionTier {
+  if (tier !== "free") return tier;
+  return (purchasedBalance ?? 0) > 0 ? "base" : "free";
+}
+
+export async function getEffectiveFeatureTier(userId: string): Promise<SubscriptionTier> {
+  return getUserTier(userId);
+}
+
 export function getTierLimits(tier: SubscriptionTier) {
   return TIER_LIMITS[tier];
 }
@@ -104,23 +136,33 @@ export function computeConversionTokenCost(opts: {
   usage?: LlmUsage | null;
   inputText?: string;
   outputText?: string;
+  modelId?: string | null;
 }): number {
   const usage = opts.usage;
+  let core: number;
   if (usage) {
     if (Number.isFinite(usage.prompt_tokens) && Number.isFinite(usage.completion_tokens)) {
-      return Math.max(1, Math.round((usage.prompt_tokens as number) + (usage.completion_tokens as number)));
+      core = Math.max(1, Math.round((usage.prompt_tokens as number) + (usage.completion_tokens as number)));
+    } else if (Number.isFinite(usage.input_tokens) && Number.isFinite(usage.output_tokens)) {
+      core = Math.max(1, Math.round((usage.input_tokens as number) + (usage.output_tokens as number)));
+    } else if (Number.isFinite(usage.total_tokens)) {
+      core = Math.max(1, Math.round(usage.total_tokens as number));
+    } else {
+      const inputChars = opts.inputText?.length ?? 0;
+      const outputChars = opts.outputText?.length ?? 0;
+      core = Math.max(1, Math.round((inputChars + outputChars) / 4));
     }
-    if (Number.isFinite(usage.input_tokens) && Number.isFinite(usage.output_tokens)) {
-      return Math.max(1, Math.round((usage.input_tokens as number) + (usage.output_tokens as number)));
-    }
-    if (Number.isFinite(usage.total_tokens)) {
-      return Math.max(1, Math.round(usage.total_tokens as number));
-    }
+  } else {
+    // Fallback estimate — no usage object was available from the provider.
+    const inputChars = opts.inputText?.length ?? 0;
+    const outputChars = opts.outputText?.length ?? 0;
+    core = Math.max(1, Math.round((inputChars + outputChars) / 4));
   }
-  // Fallback estimate — no usage object was available from the provider.
-  const inputChars = opts.inputText?.length ?? 0;
-  const outputChars = opts.outputText?.length ?? 0;
-  return Math.max(1, Math.round((inputChars + outputChars) / 4));
+  // No model id → multiplier ×1; an unknown id fails closed at the shared
+  // UNKNOWN_MODEL_RATE. Mirrors the hosted build so credit costs agree.
+  const providedId = typeof opts.modelId === "string" ? opts.modelId.trim() : "";
+  const multiplier = providedId ? getModelCreditMultiplier(providedId) : 1.0;
+  return Math.max(1, Math.ceil(core * multiplier));
 }
 
 export interface UserTokenBalance {
@@ -287,6 +329,10 @@ export async function getStorageLimit(userId: string): Promise<number> {
 }
 
 export interface UserUsageSummary {
+  /** The tier the LIMITS and conversion catalogue are gated on. CE has no bought
+   *  plan tier, so it always equals `tier`; the field exists so the shared client
+   *  reads one contract in both builds. */
+  featureTier?: SubscriptionTier;
   tier: SubscriptionTier;
   displayTier: DisplayTier;
   tokenBalance: number;
@@ -314,6 +360,9 @@ export async function getUserUsageSummary(userId: string): Promise<UserUsageSumm
 
   return {
     tier,
+    // CE has no bought plan tier, so the feature ladder IS the tier. Surfaced
+    // because the shared client gates conversion chips on this field.
+    featureTier: tier,
     displayTier: tier,
     tokenBalance: tokenBalance === Number.MAX_SAFE_INTEGER ? 0 : tokenBalance,
     // CE is self-hosted: one undifferentiated balance, nothing is purchased.
@@ -380,6 +429,7 @@ export async function getUserModuleConversionTypes(userId: string): Promise<stri
   const disabledSet = new Set(rows.filter((r) => r.disabled).map((r) => r.moduleName));
   const types: string[] = [];
   for (const mod of Object.keys(MODULE_CONVERSION_TYPES)) {
+    if (!isModuleShipped(mod)) continue;
     if (!isTierEligibleForModule(tier, mod)) continue;
     if (disabledSet.has(mod)) continue;
     types.push(...MODULE_CONVERSION_TYPES[mod]);
@@ -406,6 +456,9 @@ function isTierEligibleForModule(tier: SubscriptionTier, moduleName: string): bo
 export async function getSelfServiceModuleState(userId: string, moduleName: string): Promise<SelfServiceModuleState | null> {
   const catalogEntry = getSelfServiceModuleCatalogEntry(moduleName);
   if (!catalogEntry) return null;
+  // An unshipped pack answers with no state at all: no switch, no toggle, no
+  // API path that reaches it.
+  if (!isModuleShipped(moduleName)) return null;
   const requiredTier = catalogEntry.requiredTier;
 
   const tier = await getUserTier(userId);
@@ -444,6 +497,20 @@ export async function getSelfServiceModulesForUser(userId: string): Promise<Self
 }
 
 export async function isConversionTypeAllowed(userId: string, type: string): Promise<ConversionTypeAccessResult> {
+  // Unshipped packs are refused before every other rule, and the CE has no
+  // super-admin preview, so there is no role that reaches them.
+  const unshippedModule = getRequiredModuleForConversionType(type);
+  if (unshippedModule && !isModuleShipped(unshippedModule)) {
+    return {
+      allowed: false,
+      tier: await getUserTier(userId),
+      requiredTier: getSelfServiceModuleCatalogEntry(unshippedModule)?.requiredTier || "pro",
+      requiredModule: unshippedModule,
+      moduleEligible: false,
+      moduleEnabled: false,
+    };
+  }
+
   if (ALL_MODULE_TYPES.includes(type)) {
     const tier = await getUserTier(userId);
     const requiredModule = getRequiredModuleForConversionType(type);

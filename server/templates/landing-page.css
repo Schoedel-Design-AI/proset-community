@@ -1,3 +1,15 @@
+.pricing-pro-badge {
+    margin: 0.4rem 0 0;
+    padding: 2px 10px;
+    border: 1px solid var(--brand-primary);
+    border-radius: 999px;
+    color: var(--brand-primary);
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+}
+
 /* Landing page CSS - hand-crafted Tailwind utility subset.
    Only includes classes used in landing-page.html.
    To update: add/modify utility classes here when the HTML template changes.

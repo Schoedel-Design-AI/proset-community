@@ -20,9 +20,6 @@ export interface User {
   cloudSyncEnabled: number;
   forcePasswordChange: number;
   role: string;
-  friendsOfBarryGrantedAt?: Date | string | null;
-  friendsOfBarryExpiresAt?: Date | string | null;
-  friendsOfBarryRenewedAt?: Date | string | null;
   passwordLastChanged?: Date | string | null;
   twoFactorEnabled: number;
   cachedTier: string;
@@ -44,6 +41,17 @@ export interface User {
   hasSeenPlanSelection: number;
   grantedTier?: string | null;
   grantedTierExpiresAt?: Date | string | null;
+  /**
+   * When this account bought a pack that carries the Pro feature ladder
+   * (`tokens_900k` / `tokens_2m`). Permanent by design — purchased credits never
+   * expire, so neither do the limits they unlocked.
+   *
+   * Deliberately separate from `grantedTier`: granting the real tier would also
+   * raise the monthly allowance to Pro's 200,000, which is a subscription promise
+   * and not what a prepaid buyer paid for. Limits come from here; the monthly
+   * 10,000 stays the monthly 10,000.
+   */
+  proLadderUnlockedAt?: Date | string | null;
   /**
    * Every client surface this account has been seen on ("android", "ios",
    * "web"), recorded on first sighting. Feedback triage reads it because the
@@ -651,8 +659,12 @@ export interface UserLearning {
 export interface UserAiModelPreference {
   id: string;
   userId: string;
+  simpleModelId?: string | null;
+  intermediateModelId?: string | null;
   regularModelId?: string | null;
   advancedModelId?: string | null;
+  academicModelId?: string | null;
+  saintModelId?: string | null;
   createdAt: Date | string;
   updatedAt: Date | string;
 }

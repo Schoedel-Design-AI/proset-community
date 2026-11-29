@@ -53,6 +53,8 @@ export const STYLESHEET_RELEASES: ReadonlyArray<{
   { version: 15, sha256: "0152b6120a456ba363ee424b36f65620ffd0f0e00f9b824915e8fc5f5ae69c26" },
   // v16: Pitch-deck download section removed from landing (dead CSS pruned).
   { version: 16, sha256: "09100d21d9ffa9198499656154c086cab8063180174cb6d0f5e27685f006e179" },
+  // v17: "Includes Pro limits" badge on the $100 and $200 credit packs.
+  { version: 17, sha256: "f77d462c4fc847eb8a9bb40eac7d5f02aefe34a166199fa2a529d83690a00a00" },
 ];
 
 /** The release every template must currently link and the stylesheet must match. */
