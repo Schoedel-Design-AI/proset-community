@@ -1,6 +1,6 @@
 {
   "name": "proset-community",
-  "version": "1.0.123",
+  "version": "1.0.125",
   "scripts": {
     "postinstall": "patch-package",
     "lint": "eslint .",

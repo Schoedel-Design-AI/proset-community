@@ -1,10 +1,10 @@
 {
   "name": "proset-native",
   "displayName": "Proset",
-  "version": "1.0.123",
+  "version": "1.0.125",
   "android": {
     "package": "ms.aifor.app",
-    "versionCode": 164,
+    "versionCode": 166,
     "adaptiveIcon": {
       "foregroundImage": "./android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_foreground.png",
       "backgroundColor": "#00B4D8"
