@@ -1060,7 +1060,7 @@ ${transcript}`,
       // A hung primary used to block the whole request until the stream
       // ended or the client disconnected — the fallback chain only helped on
       // hard failures, not stalls.
-      const FIRST_TOKEN_TIMEOUT_MS = Number(process.env.AI_FIRST_TOKEN_TIMEOUT_MS ?? 20_000);
+      const FIRST_TOKEN_TIMEOUT_MS = Number(process.env.AI_FIRST_TOKEN_TIMEOUT_MS ?? 120_000);
 
       // Try each provider in the fallback chain until one succeeds. The
       // stream is created AND consumed here so a stall is treated like any
