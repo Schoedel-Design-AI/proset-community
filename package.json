@@ -102,7 +102,7 @@
     "google-auth-library": "^10.9.1",
     "helmet": "^8.1.0",
     "html2canvas": "^1.4.1",
-    "http-proxy-middleware": "^3.0.5",
+    "http-proxy-middleware": "^3.0.11",
     "image-size": "file:vendor/pptxgenjs-image-size-disabled",
     "kysely": "^0.28.17",
     "mammoth": "^1.12.1",
