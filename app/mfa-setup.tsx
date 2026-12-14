@@ -130,11 +130,6 @@ export default function MfaSetupScreen() {
     return () => sub.remove();
   }, [step, isLoading, handleVerify]);
 
-  const handleDone = async () => {
-    await logout();
-    router.replace("/login");
-  };
-
   if (step === "loading") {
     return (
       <View
@@ -181,7 +176,7 @@ export default function MfaSetupScreen() {
             <Text style={styles.submitButtonText}>{t("login.mfaRetrySetup")}</Text>
           </Pressable>
           <Pressable
-            onPress={logout}
+            onPress={() => logout()}
             style={styles.logoutButton}
             accessibilityRole="button"
             testID="mfa-setup-logout-error"
@@ -213,16 +208,12 @@ export default function MfaSetupScreen() {
             <View style={styles.header}>
               <Feather name="check-circle" size={40} color={Colors.success} />
               <Text style={styles.title}>{t("login.mfaEnabled")}</Text>
-              <Text style={styles.description}>
-                {language === "es"
-                  ? "La autenticación se configuró correctamente. Vuelve a iniciar sesión para comprobarla. Si pierdes el acceso, contacta al soporte de Proset para recuperar tu cuenta después de verificar tu identidad."
-                  : "Authenticator security is set up. Sign in again to verify it. If you lose access, contact Proset support to recover your account after verifying your identity."}
-              </Text>
+              <Text style={styles.description}>{t("login.mfaEnabledDesc")}</Text>
             </View>
 
             <Pressable
               style={styles.submitButton}
-              onPress={handleDone}
+              onPress={() => logout(t("login.mfaEnabledDesc"))}
               accessibilityRole="button"
               testID="mfa-finish-button"
             >
@@ -337,7 +328,12 @@ export default function MfaSetupScreen() {
                 onChangeText={(text) => {
                   const cleaned = text.replace(/[^0-9]/g, "").slice(0, 6);
                   setCode(cleaned);
-                  if (cleaned.length === 6 && !isLoading) {
+                  // Auto-verify only when the raw entry is already pure digits.
+                  // Password managers fill one-time-code fields with the item's
+                  // whole TOTP field — if that holds the raw seed, silently
+                  // stripping it to its in-seed digits would submit a wrong
+                  // code without the user noticing.
+                  if (cleaned.length === 6 && text.length === 6 && /^\d{6}$/.test(text) && !isLoading) {
                     handleVerify(cleaned);
                   }
                 }}
@@ -370,7 +366,7 @@ export default function MfaSetupScreen() {
           </Pressable>
 
           <Pressable
-            onPress={logout}
+            onPress={() => logout()}
             style={styles.logoutButton}
             accessibilityRole="button"
             testID="mfa-setup-logout"

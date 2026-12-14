@@ -29,13 +29,25 @@ export const PLAN_PRICES: Record<SubscriptionTier, { monthlyPrice: number; yearl
 };
 
 /**
+ * One-time welcome grant credited to brand-new accounts at sign-up so every
+ * user can experience full transcription + artifact workflows immediately
+ * without a card. Separate from the ongoing monthly drip so it never resets
+ * overnight on a month boundary and never unlocks paid Base limits.
+ */
+export const FREE_STARTER_TOKEN_GRANT = 10000;
+
+/**
  * Monthly token allowance per tier. Tokens measure the AI processing a
  * recording or conversion uses: transcriptions are charged 10 tokens per
  * second of audio, conversions are charged their actual model input+output
  * tokens (scaled by the conversion model's per-model credit multiplier).
+ *
+ * Free tier (2026-12-05, Barry decision): shifted from 10,000/month forever to
+ * a one-time 10,000 starter grant + a 2,500/month ongoing drip so regular users
+ * convert to paid packs instead of coasting indefinitely on free resets.
  */
 export const TIER_TOKEN_ALLOWANCES: Record<SubscriptionTier, number> = {
-  free: 10000,
+  free: 2500,
   base: 50000,
   pro: 200000,
 };
@@ -108,8 +120,8 @@ export const TIER_LIMITS: Record<SubscriptionTier, TierLimit> = {
 
 export const TIER_ALLOWED_FILE_TYPES: Record<SubscriptionTier, string[]> = {
   free: [],
-  base: [".txt", ".md", ".docx", ".csv", ".xlsx", ".xls", ".pdf", ".png", ".jpg", ".jpeg", ".webp"],
-  pro: [".txt", ".md", ".docx", ".csv", ".xlsx", ".xls", ".pdf", ".png", ".jpg", ".jpeg", ".webp"],
+  base: [".txt", ".md", ".docx", ".csv", ".xlsx", ".pdf", ".png", ".jpg", ".jpeg", ".webp"],
+  pro: [".txt", ".md", ".docx", ".csv", ".xlsx", ".pdf", ".png", ".jpg", ".jpeg", ".webp"],
 };
 
 /**
@@ -177,14 +189,15 @@ export function getPlanFeatures(tier: SubscriptionTier, language: string = "en")
   // catalog and the Store listing, and one surface leaking the internal word
   // reads as a different feature.
   if (tier === "free") {
+    const starter = formatTokenAllowance(FREE_STARTER_TOKEN_GRANT);
     return es
       ? [
-          `${tokens} Créditos de IA para probarlo (se renuevan cada mes)`,
+          `${starter} Créditos de IA de bienvenida + ${tokens}/mes`,
           "Grabaciones de 3 min",
           "Sin sincronización en la nube",
         ]
       : [
-          `${tokens} AI Credits to try it out (resets monthly)`,
+          `${starter} starter AI Credits + ${tokens}/mo`,
           "3-min recordings",
           "No cloud sync",
         ];

@@ -18,6 +18,13 @@ import { useLanguage, type Language } from "@/lib/i18n";
 import { useTextScale, useTextSizePref, sf, type TextScale, type TextSizePreference } from "@/lib/typography";
 import { useClarifyMode, type ClarifyMode } from "@/lib/clarify-mode";
 import { prepareOnDeviceTranscription, isModelDownloaded } from "@/lib/parakeet";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { AUTO_RECORD_ON_OPEN_STORAGE_KEY, parseAutoRecordSetting } from "@/lib/auto-record-on-open";
+import {
+  TRANSCRIPTION_LANGUAGES,
+  useTranscriptionLanguage,
+  type TranscriptionLanguagePref,
+} from "@/lib/transcription-language";
 
 
 function TextSizeSetting() {
@@ -161,6 +168,101 @@ function OnDeviceTranscriptionSetting() {
   );
 }
 
+function AutoRecordOnOpenSetting() {
+  const { t } = useLanguage();
+  const ts = useTextScale();
+  const aStyles = useMemo(() => makeAStyles(ts), [ts]);
+  const [enabled, setEnabled] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    AsyncStorage.getItem(AUTO_RECORD_ON_OPEN_STORAGE_KEY).then((val) => {
+      if (live) setEnabled(parseAutoRecordSetting(val));
+    }).catch(() => {});
+    return () => { live = false; };
+  }, []);
+
+  return (
+    <View style={aStyles.section}>
+      <View style={aStyles.menuRow}>
+        <Feather name="mic" size={18} color={Colors.textSecondary} />
+        <Text style={[aStyles.menuLabel, { flex: 1 }]}>{t("settings.autoRecordOnOpen" as any)}</Text>
+        <Switch
+          value={enabled}
+          onValueChange={(val) => {
+            setEnabled(val);
+            // Default is OFF; only the exact strings "true"/"false" are stored.
+            void AsyncStorage.setItem(AUTO_RECORD_ON_OPEN_STORAGE_KEY, val ? "true" : "false");
+          }}
+          trackColor={{ false: Colors.border, true: Colors.primary }}
+          thumbColor="#fff"
+          accessibilityLabel={t("settings.autoRecordOnOpen" as any)}
+          accessibilityState={{ selected: enabled }}
+          testID="auto-record-on-open"
+        />
+      </View>
+      <Text style={[aStyles.menuLabel, { fontSize: ts.body2, color: Colors.textMuted, paddingHorizontal: 16, paddingBottom: 10 }]}>
+        {t("settings.autoRecordOnOpenHint" as any)}
+      </Text>
+    </View>
+  );
+}
+
+
+function TranscriptionLanguageSetting() {
+  const { language } = useLanguage();
+  const { pref, setPref } = useTranscriptionLanguage();
+  const ts = useTextScale();
+  const aStyles = useMemo(() => makeAStyles(ts), [ts]);
+  return (
+    <View style={aStyles.section}>
+      <View style={aStyles.menuRow}>
+        <Feather name="mic" size={18} color={Colors.textSecondary} />
+        <View style={{ flex: 1 }}>
+          <Text style={aStyles.menuLabel}>
+            {language === "es" ? "Idioma de transcripción" : "Transcription language"}
+          </Text>
+          <Text style={aStyles.menuSubLabel}>
+            {language === "es"
+              ? "Para la transcripción en la nube. Automático lo detecta de tu grabación."
+              : "For cloud transcription. Auto detects it from your recording."}
+          </Text>
+        </View>
+      </View>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, paddingHorizontal: 16, paddingBottom: 14 }}>
+        {TRANSCRIPTION_LANGUAGES.map((option) => (
+          <Pressable
+            key={option.key}
+            style={[aStyles.clarifySeg, pref === option.key && aStyles.clarifySegActive]}
+            onPress={() => {
+              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              setPref(option.key as TranscriptionLanguagePref);
+            }}
+            accessibilityRole="button"
+            accessibilityState={{ selected: pref === option.key }}
+            accessibilityLabel={option.label}
+          >
+            <Text
+              style={[aStyles.langPillText, pref === option.key && aStyles.langPillTextActive]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+            >
+              {option.label}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+      {Platform.OS === "android" ? (
+        <Text style={{ fontSize: sf(12, ts), fontFamily: "Inter_400Regular", color: Colors.textMuted, lineHeight: sf(17, ts), paddingHorizontal: 16, paddingBottom: 14 }}>
+          {language === "es"
+            ? "La transcripción en el dispositivo sigue siendo solo en inglés."
+            : "On-device transcription remains English-only."}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
 export default function PreferencesScreen() {
   const insets = useSafeAreaInsets();
   const layout = useResponsiveLayout();
@@ -222,9 +324,13 @@ export default function PreferencesScreen() {
           </View>
         </View>
 
+        <TranscriptionLanguageSetting />
+
         <TextSizeSetting />
 
         <ClarifyModeSetting />
+
+        <AutoRecordOnOpenSetting />
 
         {Platform.OS === "android" ? <OnDeviceTranscriptionSetting /> : null}
 

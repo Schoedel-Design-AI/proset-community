@@ -1368,17 +1368,35 @@ export default function RecordingDetailScreen() {
   // Elective transcription: the recording exists but has not been transcribed
   // yet and nothing is in flight or errored. Auto-transcribe is OFF (or this
   // recording predates a later opt-in), so offer a single explicit action.
+  // Free tier has 0 MB of storage, so the upload is rejected with
+  // storage_not_included and marked non-retryable. The recording itself is
+  // still fine — it lives in a local file on-device — and retryTranscription()
+  // posts local blobs to the memory-only /api/transcribe. This exact failure
+  // is "intranscribable": upload failed, transcription still works.
+  const uploadFailedIntranscribable =
+    recording.uploadStatus === "failed"
+    && recording.uploadErrorCode === "storage_not_included"
+    && Boolean(recording.audioUri)
+    && !recording.transcript?.trim();
+  // Elective transcription: the recording exists but has not been transcribed
+  // yet and nothing is in flight or errored. Auto-transcribe is OFF (or this
+  // recording predates a later opt-in), so offer a single explicit action.
+  // The storage_not_included case is deliberately exempt: the upload is
+  // permanently unavailable for free accounts, so transcription is the only
+  // path the recording has left.
   const isElectivePending = Boolean(
     recording.audioUri
     && !recording.isTranscribing
     && !isUploading
     && !previewText
     && !recording.transcript?.trim()
-    && recording.uploadStatus !== "failed"
-    && recording.transcriptionStatus !== "failed"
-    && !recording.transcriptionError
-    && !recording.transcriptionErrorCode
-    && !recording.uploadErrorCode
+    && (uploadFailedIntranscribable || (
+      recording.uploadStatus !== "failed"
+      && !recording.uploadErrorCode
+      && recording.transcriptionStatus !== "failed"
+      && !recording.transcriptionError
+      && !recording.transcriptionErrorCode
+    ))
   );
   const retryUpload = async () => {
     await updateRecording(recording.id, {
@@ -1416,7 +1434,11 @@ export default function RecordingDetailScreen() {
       }
       let res: Response;
       if (Platform.OS === "web") {
-        const audioSrc = resolveBucketUri(recording.audioUri);
+        // A never-uploaded web recording is a local blob:, not a bucket://
+        // object — fetch it directly instead of the (failing) bucket path.
+        const audioSrc = recording.audioUri.startsWith("blob:")
+          ? recording.audioUri
+          : resolveBucketUri(recording.audioUri);
         const response = await authFetch(audioSrc, { credentials: "include" });
         const blob = await response.blob();
         formData.append("audio", blob, "recording.webm");
@@ -1484,7 +1506,7 @@ export default function RecordingDetailScreen() {
           transcriptionRetryable: false,
         });
         if (errData.error === "spending_cap_reached") {
-          setUpgradeMessage("You've reached your monthly spending cap. You can adjust it in Settings.");
+          setUpgradeMessage("You've reached your monthly spending cap. Keep the cap or contact support to change it.");
         } else {
           setUpgradeMessage(t("upgrade.transcriptionLimit" as any, { limit: errData.limit || "" }));
         }
@@ -1785,6 +1807,9 @@ export default function RecordingDetailScreen() {
       const effectiveWebSources = webSourcesOverride ?? includeWebSources ?? undefined;
       if (typeof effectiveWebSources === "boolean") bodyData.includeWebSources = effectiveWebSources;
       if (clarifications && clarifications.length > 0) bodyData.clarifications = clarifications;
+      // CE mirrors main's contract: the clarify loop always runs here, so the
+      // server must forbid the template's duplicate end-of-document questions.
+      bodyData.clarifyRan = true;
       if (confirmExtendedAccess) bodyData.confirmExtendedAccess = true;
       if (confirmAcademicResearch) bodyData.confirmAcademicResearch = true;
 
@@ -1826,7 +1851,7 @@ export default function RecordingDetailScreen() {
       if (res.status === 429) {
         const errData = await res.json().catch(() => ({}));
         if (errData.error === "spending_cap_reached") {
-          setUpgradeMessage("You've reached your monthly spending cap. You can adjust it in Settings.");
+          setUpgradeMessage("You've reached your monthly spending cap. Keep the cap or contact support to change it.");
           setShowUpgradeModal(true);
           return;
         }
@@ -3513,7 +3538,8 @@ export default function RecordingDetailScreen() {
                   {transferErrorMessage}
                 </Text>
                 {recording.audioUri
-                  && !(recording.uploadStatus === "failed" && recording.uploadRetryable === false)
+                  && (uploadFailedIntranscribable
+                    || !(recording.uploadStatus === "failed" && recording.uploadRetryable === false))
                   && !(recording.transcriptionStatus === "failed" && recording.transcriptionRetryable === false) ? (
                   <View style={{ alignItems: "center" }}>
                     <Pressable
@@ -4364,24 +4390,22 @@ export default function RecordingDetailScreen() {
                 accessibilityLabel={t("detail.codeBlockOutput")}
               />
             </View>
-            {activeResearchFormType && RESEARCH_FORMS_TYPES.has(activeResearchFormType) && (
-              <View style={styles.clarifyToggleRow}>
-                <View style={styles.clarifyToggleInfo}>
-                  <Feather name="globe" size={16} color={includeWebSources === false ? Colors.textSecondary : Colors.primary} />
-                  <Text style={[styles.clarifyToggleLabel, includeWebSources === false && { color: Colors.textSecondary }]}>
-                    {t("detail.includeWebSources")}
-                  </Text>
-                  <Text style={styles.clarifyToggleHint}>{t("detail.includeWebSourcesHint")}</Text>
-                </View>
-                <Switch
-                  value={includeWebSources ?? researchFormWebDefault(activeResearchFormType)}
-                  onValueChange={(val) => setIncludeWebSources(val)}
-                  trackColor={{ false: Colors.border, true: Colors.primary }}
-                  thumbColor="#fff"
-                  accessibilityLabel={t("detail.includeWebSources")}
-                />
+            <View style={styles.clarifyToggleRow}>
+              <View style={styles.clarifyToggleInfo}>
+                <Feather name="globe" size={16} color={includeWebSources === false ? Colors.textSecondary : Colors.primary} />
+                <Text style={[styles.clarifyToggleLabel, includeWebSources === false && { color: Colors.textSecondary }]}>
+                  {t("detail.includeWebSources")}
+                </Text>
+                <Text style={styles.clarifyToggleHint}>{t("detail.includeWebSourcesHint")}</Text>
               </View>
-            )}
+              <Switch
+                value={includeWebSources ?? (activeResearchFormType && RESEARCH_FORMS_TYPES.has(activeResearchFormType) ? researchFormWebDefault(activeResearchFormType) : false)}
+                onValueChange={(val) => setIncludeWebSources(val)}
+                trackColor={{ false: Colors.border, true: Colors.primary }}
+                thumbColor="#fff"
+                accessibilityLabel={t("detail.includeWebSources")}
+              />
+            </View>
           </>
         }
       />
@@ -5592,11 +5616,11 @@ const makeStyles = (ts: TextScale) => StyleSheet.create({
     marginTop: 2,
   },
   conversionErrorCard: {
-    backgroundColor: "#FEF2F2",
+    backgroundColor: "rgba(239, 68, 68, 0.14)",
     borderRadius: 12,
     padding: 16,
     borderWidth: 1,
-    borderColor: "#FCA5A5",
+    borderColor: "rgba(248, 113, 113, 0.45)",
     marginBottom: 14,
   },
   conversionErrorHeader: {

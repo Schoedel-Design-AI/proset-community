@@ -32,8 +32,8 @@ test("compliance titles are bilingual and branded", () => {
     for (const field of ["enTitle", "esTitle", "enDescription", "esDescription"]) {
       assert.ok(block.includes(`${field}: "`), `${route} missing ${field}`);
     }
-    assert.match(block, /enTitle: "[^"]*Proset"/);
-    assert.match(block, /esTitle: "[^"]*Proset"/);
+    assert.match(block, /enTitle: "[^"]*Proset Notes"/);
+    assert.match(block, /esTitle: "[^"]*Proset Notes"/);
   }
 });
 

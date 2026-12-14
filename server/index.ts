@@ -27,16 +27,30 @@ import { validateEmailAddress } from "@shared/email-validation";
 
 const IS_PRODUCTION = process.env.NODE_ENV === "production";
 
+// Canonical limiter key: req.ip through the trusted proxy chain, coarsened to the
+// IPv6 /64 by ipKeyGenerator so a caller cannot rotate within their own subnet.
+// Shared by the express-rate-limit instances (which take it as keyGenerator) and
+// the hand-rolled support-ticket bucket below.
+const ipv6SafeLimiterKey = (req: express.Request): string =>
+  ipKeyGenerator(forwardedClientIp(req));
+
 const app = express();
 
 const LOG_LEVELS = { error: 0, warn: 1, info: 2, debug: 3 } as const;
 type LogLevel = keyof typeof LOG_LEVELS;
 const currentLevel: LogLevel = (process.env.LOG_LEVEL as LogLevel) || (process.env.NODE_ENV === "production" ? "info" : "debug");
+const CLOUD_LOGGING_SEVERITY: Record<LogLevel, string> = {
+  error: "ERROR",
+  warn: "WARNING",
+  info: "INFO",
+  debug: "DEBUG",
+};
 
 function log(level: LogLevel, message: string, meta?: Record<string, unknown>) {
   if (LOG_LEVELS[level] > LOG_LEVELS[currentLevel]) return;
   const entry = {
     timestamp: new Date().toISOString(),
+    severity: CLOUD_LOGGING_SEVERITY[level],
     level,
     message,
     ...(meta || {}),
@@ -231,6 +245,17 @@ function setupRateLimiting(app: express.Application) {
     skip: (req) => (process.env.NODE_ENV !== "production" && (req.hostname === "localhost" || req.hostname === "127.0.0.1")) || process.env.DISABLE_RATE_LIMIT === "true",
   });
 
+  // MCP speaks a JSON-RPC stream, so its budget is separate from /api/.
+  const mcpLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    limit: 30,
+    standardHeaders: "draft-7",
+    legacyHeaders: false,
+    message: { error: "Too many MCP requests. Please wait a moment before trying again." },
+    keyGenerator: getForwardedIp,
+    skip: (req) => (process.env.NODE_ENV !== "production" && (req.hostname === "localhost" || req.hostname === "127.0.0.1")) || process.env.DISABLE_RATE_LIMIT === "true",
+  });
+
   const passwordResetLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
     limit: 5,
@@ -276,6 +301,15 @@ function setupRateLimiting(app: express.Application) {
   // before requireAuth, so a per-account key is unavailable. It carries its own
   // per-account burst limiter inside the recordings router instead.
   app.use("/api/convert", aiLimiter);
+  app.use("/api/convert-audio", aiLimiter);
+  app.use("/api/slide-deck", aiLimiter);
+  // The music add-on is not part of the CE (its module is not shipped), but the
+  // mount stays so the CE's limiter map matches main's: a limiter on a path with
+  // no route is inert, and keeping the list identical means a review of either
+  // tree reads the same.
+  app.use("/api/music/generate", aiLimiter);
+  app.use("/api/recordings/from-media", aiLimiter);
+  app.use("/mcp", mcpLimiter);
   app.use("/api/", apiLimiter);
 }
 
@@ -552,10 +586,42 @@ function setupLandingPageRoutes(app: express.Application) {
     // Support ticket submission — no auth, Turnstile-protected
     app.post("/api/support", express.json({ limit: "50kb" }), async (req: Request, res: Response) => {
       try {
-        const { name, email, subject, category, message, turnstileToken } = req.body;
+        // Per-client bucket: 5 tickets / 15 min, same window and cap as hosted.
+        // Kept in app.locals so a warm instance shares it across requests.
+        if (!app.locals.supportRateBuckets) app.locals.supportRateBuckets = new Map();
+        const supportRateBuckets = app.locals.supportRateBuckets as Map<string, number[]>;
+        const rateKey = ipv6SafeLimiterKey(req);
+        const now = Date.now();
+        const windowMs = 15 * 60 * 1000;
+        if (supportRateBuckets.size > 500) {
+          for (const [k, timestamps] of supportRateBuckets.entries()) {
+            const active = timestamps.filter((t) => now - t < windowMs);
+            if (active.length === 0) supportRateBuckets.delete(k);
+            else supportRateBuckets.set(k, active);
+          }
+        }
+        const recent = (supportRateBuckets.get(rateKey) || []).filter((t: number) => now - t < windowMs);
+        if (recent.length >= 5) {
+          return res.status(429).json({ error: "Too many support requests. Please wait before trying again." });
+        }
+        recent.push(now);
+        supportRateBuckets.set(rateKey, recent);
 
-        if (!name || !email || !subject || !message) {
+        const name = String(req.body?.name || "").trim();
+        const rawEmail = String(req.body?.email || "").trim().toLowerCase();
+        const subject = String(req.body?.subject || "").trim().replace(/[\r\n]+/g, " ");
+        const category = String(req.body?.category || "general").trim().replace(/[\r\n]+/g, " ");
+        const message = String(req.body?.message || "").trim();
+        const turnstileToken = req.body?.turnstileToken;
+
+        if (!name || !rawEmail || !subject || !message) {
           return res.status(400).json({ error: "All fields are required." });
+        }
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail)) {
+          return res.status(400).json({ error: "A valid email address is required." });
+        }
+        if (name.length > 100 || rawEmail.length > 320 || subject.length > 200 || category.length > 50 || message.length > 5000) {
+          return res.status(400).json({ error: "One or more fields exceed the maximum allowed length." });
         }
 
         // Require Turnstile token — no bypass
@@ -582,20 +648,20 @@ function setupLandingPageRoutes(app: express.Application) {
 
         const { sendSupportTicketEmail, sendSupportAcknowledgmentEmail } = await import("./email-service");
         await sendSupportTicketEmail({
-          name: String(name).trim(),
-          email: String(email).trim().toLowerCase(),
-          subject: String(subject).trim(),
-          category: String(category || "general").trim(),
-          message: String(message).trim(),
+          name,
+          email: rawEmail,
+          subject,
+          category,
+          message,
         });
 
         // Send acknowledgment email to the submitter (fire-and-forget)
         sendSupportAcknowledgmentEmail({
-          name: String(name).trim(),
-          email: String(email).trim().toLowerCase(),
-          subject: String(subject).trim(),
-          category: String(category || "general").trim(),
-          message: String(message).trim(),
+          name,
+          email: rawEmail,
+          subject,
+          category,
+          message,
         }).catch((err: any) => console.error("Ack email failed:", err.message));
 
         res.json({ ok: true });
@@ -799,10 +865,18 @@ function configureWebAndLanding(app: express.Application) {
   app.use(express.static(path.resolve(process.cwd(), "public"), staticCacheOptions));
 
   if (hasWebBuild) {
-    const webBuildAssetsDir = path.join(webDistPath, "assets");
+    const webBuildAssetsDir = path.resolve(webDistPath, "assets");
     app.use("/assets", (req: Request, res: Response, next: NextFunction) => {
-      const assetPath = path.join(webBuildAssetsDir, req.path);
-      if (fs.existsSync(assetPath) && !fs.statSync(assetPath).isDirectory()) {
+      const relativeReqPath = req.path.replace(/^\/+/, "");
+      const assetPath = path.resolve(webBuildAssetsDir, relativeReqPath);
+      // Containment, not prefix matching: resolve the request against the assets
+      // dir and require the result to stay INSIDE it (a bare startsWith() would
+      // accept a sibling directory whose name merely shares the prefix).
+      if (
+        assetPath.startsWith(webBuildAssetsDir + path.sep) &&
+        fs.existsSync(assetPath) &&
+        !fs.statSync(assetPath).isDirectory()
+      ) {
         return res.sendFile(assetPath);
       }
       next();
@@ -817,22 +891,22 @@ function configureWebAndLanding(app: express.Application) {
     // route-specific <title> + meta for these routes.
     const compliancePageMeta: Record<string, { enTitle: string; enDescription: string; esTitle: string; esDescription: string }> = {
       "/privacy": {
-        enTitle: "Privacy Policy | Proset",
-        enDescription: "How Proset handles your data: what we collect, how we protect it, and your rights.",
-        esTitle: "Política de Privacidad | Proset",
-        esDescription: "Cómo maneja Proset tus datos: qué recopilamos, cómo los protegemos y tus derechos.",
+        enTitle: "Privacy Policy | Proset Notes",
+        enDescription: "How Proset Notes handles your data: what we collect, how we protect it, and your rights.",
+        esTitle: "Política de Privacidad | Proset Notes",
+        esDescription: "Cómo maneja Proset Notes tus datos: qué recopilamos, cómo los protegemos y tus derechos.",
       },
       "/refund": {
-        enTitle: "Refund Policy | Proset",
-        enDescription: "How Proset refunds apply based on where you purchased your subscription.",
-        esTitle: "Política de Reembolso | Proset",
-        esDescription: "Cómo aplican los reembolsos de Proset según dónde compraste tu suscripción.",
+        enTitle: "Refund Policy | Proset Notes",
+        enDescription: "How Proset Notes refunds apply based on where you purchased your subscription.",
+        esTitle: "Política de Reembolso | Proset Notes",
+        esDescription: "Cómo aplican los reembolsos de Proset Notes según dónde compraste tu suscripción.",
       },
       "/terms": {
-        enTitle: "Terms of Service | Proset",
-        enDescription: "The terms that govern your use of Proset.",
-        esTitle: "Términos del Servicio | Proset",
-        esDescription: "Los términos que rigen tu uso de Proset.",
+        enTitle: "Terms of Service | Proset Notes",
+        enDescription: "The terms that govern your use of Proset Notes.",
+        esTitle: "Términos del Servicio | Proset Notes",
+        esDescription: "Los términos que rigen tu uso de Proset Notes.",
       },
     };
     const complianceShellCache = new Map<string, string>();
@@ -915,9 +989,11 @@ function setupErrorHandler(app: express.Application) {
     };
 
     const status = error.status || error.statusCode || 500;
-    const message = error.message || "Internal Server Error";
+    const message = status >= 500
+      ? "Internal Server Error"
+      : (error.message || "Bad Request");
 
-    log("error", "Internal Server Error", { error: String(err) });
+    log("error", "Request Error", { status, error: String(err) });
 
     if (res.headersSent) {
       return next(err);
@@ -1239,7 +1315,7 @@ function validateEnvironment(): void {
 
 
   const authRouter = express.Router();
-  authRouter.use(express.json({ limit: "10mb" }));
+  authRouter.use(express.json({ limit: "1mb" }));
   authRouter.use(cookieParser());
   setupAuthRoutes(authRouter);
   app.use(authRouter);

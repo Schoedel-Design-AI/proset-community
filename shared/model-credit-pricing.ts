@@ -78,22 +78,37 @@ const MODEL_CREDIT_MULTIPLIERS: Record<string, number> = {
   deepseek_v4_1_flash: 2.0, // dormant (outside every top-5, kept for billing history)
   glm_5_3: 7.5, // blend $2.90/M → 7.73 → 7.5
   kimi_k3: 24.0, // blend $9.00/M → 24.0
-  // Ollama Cloud SERVED provider model strings (alias the catalog ids above).
+  // Ollama Cloud SERVED provider model strings (alias the catalog ids above,
+  // covering both :cloud and :latest tags so terminal fallbacks and auxiliary
+  // server calls never trigger UNKNOWN_MODEL_RATE = 50×).
   "gpt-oss:20b": 1.0, // dormant long-tail kept
   "gpt-oss:120b": 1.0, // dormant long-tail kept
   "gemma4:cloud": 1.0,
+  "gemma4:latest": 1.0,
   "beam:cloud": 1.0,
+  "beam:latest": 1.0,
   "mimo-v2.6-flash:cloud": 1.0,
+  "mimo-v2.6-flash:latest": 1.0,
   "minimax-m3.1-flash:cloud": 1.0,
+  "minimax-m3.1-flash:latest": 1.0,
   "nemotron-3-super:cloud": 1.0,
+  "nemotron-3-super:latest": 1.0,
   "mimo-v2.6-pro:cloud": 2.0,
+  "mimo-v2.6-pro:latest": 2.0,
   "hy4:cloud": 4.5,
+  "hy4:latest": 4.5,
   "muse-spark-open:cloud": 7.0,
+  "muse-spark-open:latest": 7.0,
   "kimi-k3.1-pro:cloud": 16.0,
+  "kimi-k3.1-pro:latest": 16.0,
   "deepseek-v4-pro:cloud": 7.0,
+  "deepseek-v4-pro:latest": 7.0,
   "deepseek-v4.1-flash:cloud": 2.0,
+  "deepseek-v4.1-flash:latest": 2.0,
   "glm-5.3:cloud": 7.5,
+  "glm-5.3:latest": 7.5,
   "kimi-k3:cloud": 24.0,
+  "kimi-k3:latest": 24.0,
   "deepseek-v4-pro": 7.0,
   "deepseek-v4.1-flash": 2.0,
   "glm-5.3": 7.5,

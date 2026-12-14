@@ -78,7 +78,10 @@ export default function LoginScreen() {
   // same 400px ceiling on wide screens.
   const { width: windowWidth } = useWindowDimensions();
   const resetSheetWidth = Math.min(windowWidth - 32, 400);
-  const params = useLocalSearchParams<{ tab?: string; verified?: string; from?: string; returnTo?: string; plan?: string; email?: string }>();
+  const params = useLocalSearchParams<{ tab?: string; verified?: string; from?: string; returnTo?: string; plan?: string; pack?: string; email?: string }>();
+  const VALID_CREDIT_PACKS = new Set(["tokens_60k", "tokens_140k", "tokens_400k", "tokens_900k", "tokens_2m"]);
+  const selectedPack = params.pack && VALID_CREDIT_PACKS.has(params.pack) ? params.pack : undefined;
+  const effectiveReturnTo = params.returnTo || (selectedPack ? `/settings/account?tab=subscription&pack=${selectedPack}` : undefined);
   const fromLanding = params.from === "landing";
   const [mode, setMode] = useState<"login" | "register">(params.tab === "signup" ? "register" : "login");
   const [firstName, setFirstName] = useState("");
@@ -119,14 +122,17 @@ export default function LoginScreen() {
     return () => setSkipAuthRedirect(false);
   }, [fromLanding, setSkipAuthRedirect]);
 
-  // Persist a landing-page plan choice (free/base/pro) so the post-signup
-  // choose-plan screen can pre-highlight the tier the visitor picked.
+  // Persist a landing-page plan or credit-pack choice so post-signup / post-login
+  // checkout screens can preserve what the visitor clicked.
   useEffect(() => {
     const plan = params.plan;
     if (plan === "free" || plan === "base" || plan === "pro") {
       AsyncStorage.setItem("proset-plan-intent", plan).catch(() => {});
     }
-  }, [params.plan]);
+    if (selectedPack) {
+      AsyncStorage.setItem("proset-pack-intent", selectedPack).catch(() => {});
+    }
+  }, [params.plan, selectedPack]);
 
   useEffect(() => {
     if (mode !== "register") return;
@@ -257,7 +263,7 @@ export default function LoginScreen() {
             void completeMfaSignIn(digits)
               .then(() => {
                 setMfaCode("");
-                router.replace(resolvePostLoginRoute(params.returnTo));
+                router.replace(resolvePostLoginRoute(effectiveReturnTo));
               })
               .catch((err: unknown) => {
                 setError(err instanceof Error ? err.message : "Invalid verification code.");
@@ -269,7 +275,7 @@ export default function LoginScreen() {
       appStateRef.current = nextState;
     });
     return () => sub.remove();
-  }, [mfaChallengePending, isLoading, completeMfaSignIn, params.returnTo]);
+  }, [mfaChallengePending, isLoading, completeMfaSignIn, effectiveReturnTo]);
 
 
   const [resetMode, setResetMode] = useState<"off" | "email" | "sent">("off");
@@ -389,7 +395,7 @@ export default function LoginScreen() {
       try {
         await completeMfaSignIn(cleanCode);
         setMfaCode("");
-        router.replace(resolvePostLoginRoute(params.returnTo));
+        router.replace(resolvePostLoginRoute(effectiveReturnTo));
       } catch (err: unknown) {
         setError(err instanceof Error ? err.message : "Invalid verification code.");
       } finally {
@@ -438,7 +444,7 @@ export default function LoginScreen() {
     try {
       if (mode === "login") {
         await login(cleanEmail, password);
-        router.replace(resolvePostLoginRoute(params.returnTo));
+        router.replace(resolvePostLoginRoute(effectiveReturnTo));
       } else {
         const result = await register(firstName.trim(), cleanEmail, password, turnstileToken || undefined);
         // Sign out after registration so users must explicitly log in next, instead of being auto-routed into plan selection.
@@ -503,8 +509,8 @@ export default function LoginScreen() {
     setPassword(pw);
     setConfirmPassword(pw);
     setGeneratedPw(pw);
-    setShowPassword(true);
-    setShowConfirmPassword(true);
+    // Cloak the generated password (2026-12-04): it lands masked; the user
+    // copies it or taps the eye to view. Never force-reveal on generate.
     setPwCopied(false);
   };
 
@@ -594,10 +600,10 @@ export default function LoginScreen() {
         <View style={[styles.innerContainer, { maxWidth: 440, width: "100%" }]}>
           <View style={styles.logoSection}>
             <View style={styles.iconContainer}>
-              <Image source={prosetLogo} style={{ width: 60, height: 60, borderRadius: 16 }} accessibilityLabel="Proset Logo" />
+              <Image source={prosetLogo} style={{ width: 60, height: 60, borderRadius: 16 }} accessibilityLabel="Proset Notes Logo" />
             </View>
             <Text style={[styles.appName, { fontSize: Math.round(ts.display * 4 / 3) }]} accessibilityRole="header">
-              Proset
+              Proset Notes
             </Text>
             <Text style={[styles.tagline, { fontSize: ts.bodyLarge }]}>
               {t("app.tagline")}
@@ -718,12 +724,16 @@ export default function LoginScreen() {
                       const cleaned = value.replace(/\D/g, "").slice(0, 6);
                       setMfaCode(cleaned);
                       setError("");
-                      if (cleaned.length === 6 && !isLoading) {
+                      // Auto-submit only when the raw entry is already pure
+                      // digits — password managers can paste the item's whole
+                      // TOTP field (seed included) into one-time-code fields,
+                      // and stripping it silently would submit a wrong code.
+                      if (cleaned.length === 6 && value.length === 6 && /^\d{6}$/.test(value) && !isLoading) {
                         setIsLoading(true);
                         void completeMfaSignIn(cleaned)
                           .then(() => {
                             setMfaCode("");
-                            router.replace(resolvePostLoginRoute(params.returnTo));
+                            router.replace(resolvePostLoginRoute(effectiveReturnTo));
                           })
                           .catch((err: unknown) => {
                             console.error("MFA sign-in failed:", err);
@@ -781,7 +791,7 @@ export default function LoginScreen() {
                           void completeMfaSignIn(digits)
                             .then(() => {
                               setMfaCode("");
-                              router.replace(resolvePostLoginRoute(params.returnTo));
+                              router.replace(resolvePostLoginRoute(effectiveReturnTo));
                             })
                             .catch((err: unknown) => {
                               console.error("MFA sign-in failed:", err);

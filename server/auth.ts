@@ -19,7 +19,7 @@ import {
   useFirebase,
 } from "./firebase-admin";
 import { readEmailActionCode, VERIFY_EMAIL_REQUEST_TYPE } from "./firebase-action-code";
-import { decideVerificationExchange } from "./verify-email-link-policy";
+import { decideVerificationExchange, isRecentFirebaseAuth } from "./verify-email-link-policy";
 import { createHash } from "node:crypto";
 
 declare global {
@@ -52,6 +52,10 @@ declare global {
       authSource?: "firebase" | "legacy" | "development";
       authTime?: number | null;
       authSecondFactor?: string | null;
+      // Only ever false/undefined in the CE (there is no impersonation surface),
+      // but shipped route modules such as server/kb-routes.ts read it, so the
+      // augmentation has to exist for them to typecheck.
+      isImpersonating?: boolean;
     }
   }
 }
@@ -274,6 +278,22 @@ export function setupAuthRoutes(app: IRouter) {
     skip: (req) => (process.env.NODE_ENV !== "production" && (req.hostname === "localhost" || req.hostname === "127.0.0.1")) || process.env.DISABLE_RATE_LIMIT === "true",
   });
 
+  // Activation links are bearer credentials; guessing them must be as expensive
+  // as guessing a password. Same limiter shape as the hosted build.
+  const verifyEmailLinkLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 10,
+    standardHeaders: "draft-7",
+    legacyHeaders: false,
+    message: {
+      ok: false,
+      code: "RATE_LIMIT_EXCEEDED",
+      error: "Too many activation attempts. Please wait a few minutes and try again.",
+    },
+    keyGenerator: userKeyGenerator,
+    skip: (req) => (process.env.NODE_ENV !== "production" && (req.hostname === "localhost" || req.hostname === "127.0.0.1")) || process.env.DISABLE_RATE_LIMIT === "true",
+  });
+
   app.get("/api/auth/providers", (_req: Request, res: Response) => {
     res.json({
       google: false,
@@ -354,7 +374,7 @@ export function setupAuthRoutes(app: IRouter) {
     }
   });
 
-  app.post("/api/auth/verify-email-link", async (req: Request, res: Response) => {
+  app.post("/api/auth/verify-email-link", verifyEmailLinkLimiter, async (req: Request, res: Response) => {
     try {
       const oobCode = typeof req.body?.oobCode === "string" ? req.body.oobCode.trim() : "";
       if (!oobCode) {
@@ -388,14 +408,17 @@ export function setupAuthRoutes(app: IRouter) {
       const firebaseIdentity = user
         ? await firebaseAdminAuth.getUser(user.id).catch(() => null)
         : null;
+      const hasMfaEnrolled = Boolean(firebaseIdentity?.multiFactor?.enrolledFactors?.length)
+        || user?.twoFactorEnabled === 1;
 
       const decision = decideVerificationExchange({
         requestType: read.requestType,
         hasAccount: Boolean(user),
         hasFirebaseIdentity: Boolean(firebaseIdentity),
         expectedRequestType: VERIFY_EMAIL_REQUEST_TYPE,
+        hasMfaEnrolled,
       });
-      if (!decision.allow || !user) {
+      if (!user || (!decision.allow && decision.code !== "MFA_REQUIRED")) {
         const wrongAction = decision.allow === false && decision.code === "WRONG_ACTION_CODE";
         return res.status(wrongAction ? 400 : 404).json({
           ok: false,
@@ -406,11 +429,38 @@ export function setupAuthRoutes(app: IRouter) {
         });
       }
 
+      // Server-side single-use consumption guard: atomically claim the SHA-256
+      // hash of the code before mutating state or minting a token so replays fail
+      // even if a caller never invokes applyActionCode on the client.
+      const codeHash = createHash("sha256").update(oobCode).digest("hex");
+      const nowIso = new Date().toISOString();
+      const expiresAtIso = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+      const claimed = await storage.verifications.claimOnce({
+        id: `verify-email-link:${codeHash}`,
+        identifier: read.email.trim().toLowerCase(),
+        value: codeHash,
+        expiresAt: expiresAtIso,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      });
+      if (!claimed) {
+        return res.status(400).json({
+          ok: false,
+          code: "INVALID_OR_EXPIRED",
+          error: "That activation link has expired or was already used. Request a new one.",
+        });
+      }
+
       if (firebaseIdentity?.emailVerified !== true) {
         await firebaseAdminAuth.updateUser(user.id, { emailVerified: true });
       }
       if (user.emailVerified !== 1) {
         await storage.users.update(user.id, { emailVerified: 1 });
+      }
+
+      if (!decision.allow && decision.code === "MFA_REQUIRED") {
+        // Email is now verified, but never mint a custom token that bypasses MFA.
+        return res.json({ ok: true, email: read.email, verified: true, mfaRequired: true });
       }
 
       const customToken = await firebaseAdminAuth.createCustomToken(user.id);
@@ -459,7 +509,18 @@ export function setupAuthRoutes(app: IRouter) {
 
   app.post("/api/auth/change-password", requireAuth, accountChangeLimiter, async (req: Request, res: Response) => {
     try {
-      if (req.authSource !== "firebase") {
+      if (req.authSource === "firebase") {
+        // The client re-authenticates and refreshes its Firebase ID token right
+        // before calling this route (see lib/auth-context.tsx changePassword).
+        // Requiring a fresh auth_time stops a stale token from silently clearing
+        // forcePasswordChange or resetting password expiry.
+        if (!isRecentFirebaseAuth(req.authTime)) {
+          return res.status(403).json({
+            error: "Please re-enter your current password to continue.",
+            code: "REQUIRES_RECENT_LOGIN",
+          });
+        }
+      } else {
         const currentPassword = typeof req.body.currentPassword === "string" ? req.body.currentPassword : "";
         const newPassword = typeof req.body.newPassword === "string" ? req.body.newPassword : "";
         if (!currentPassword || !newPassword) {

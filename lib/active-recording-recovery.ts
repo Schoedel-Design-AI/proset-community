@@ -12,15 +12,24 @@
  * without touching AsyncStorage.
  */
 
+import type { PauseSegment } from "./wall-clock-duration";
+
 export interface ActiveRecordingSnapshot {
-  /** Epoch ms when the session was first started or resumed. */
+  /** Epoch ms when the session was first started (pre-wall-clock field). */
   startedAt: number;
+  /** Epoch ms when the recording wall clock started (schema v2). */
+  startedAtMs?: number;
   /** Lifecycle phase at the time the snapshot was written. */
   phase: "recording" | "paused";
   /** Owning user id, so we never restore a snapshot across accounts. */
   userId: string | null;
-  /** Snapshot schema version — bump on shape changes. */
-  v: 1;
+  /**
+   * Wall-clock pause windows opened during the session; an open pause has
+   * `endedMs: null` (schema v2, absent in legacy v1 snapshots).
+   */
+  pauseSegments?: PauseSegment[];
+  /** Snapshot schema version — bumped 1 → 2 for startedAtMs/pauseSegments. */
+  v: 1 | 2;
 }
 
 export const ACTIVE_RECORDING_SNAPSHOT_KEY = "active-recording:snapshot:v1";
@@ -40,6 +49,9 @@ export function serializeSnapshot(snapshot: ActiveRecordingSnapshot): string {
  * Parse a snapshot string. Returns `null` for malformed input, unknown
  * versions, or shape mismatches — the caller should treat `null` as
  * "nothing to recover" and may safely discard the stored value.
+ *
+ * Accepts both the current v2 shape (startedAtMs + pauseSegments) and
+ * legacy v1 snapshots, which carried neither field.
  */
 export function parseSnapshot(raw: string | null | undefined): ActiveRecordingSnapshot | null {
   if (!raw) return null;
@@ -51,17 +63,42 @@ export function parseSnapshot(raw: string | null | undefined): ActiveRecordingSn
   }
   if (!parsed || typeof parsed !== "object") return null;
   const obj = parsed as Record<string, unknown>;
-  if (obj.v !== 1) return null;
+  if (obj.v !== 1 && obj.v !== 2) return null;
   if (typeof obj.startedAt !== "number" || !Number.isFinite(obj.startedAt)) return null;
   if (obj.phase !== "recording" && obj.phase !== "paused") return null;
   const userId = obj.userId;
   if (userId !== null && typeof userId !== "string") return null;
-  return {
-    v: 1,
+  // v2 fields: absent on legacy v1 (missing fields are tolerated), but if
+  // present they must be well-formed — a corrupt segment is a shape mismatch.
+  let startedAtMs: number | undefined;
+  if (obj.startedAtMs !== undefined) {
+    if (typeof obj.startedAtMs !== "number" || !Number.isFinite(obj.startedAtMs)) return null;
+    startedAtMs = obj.startedAtMs;
+  }
+  let pauseSegments: PauseSegment[] = [];
+  if (obj.pauseSegments !== undefined) {
+    if (!Array.isArray(obj.pauseSegments)) return null;
+    for (const segment of obj.pauseSegments) {
+      if (!segment || typeof segment !== "object") return null;
+      const seg = segment as Record<string, unknown>;
+      if (typeof seg.startedMs !== "number" || !Number.isFinite(seg.startedMs)) return null;
+      if (seg.endedMs !== null && (typeof seg.endedMs !== "number" || !Number.isFinite(seg.endedMs))) {
+        return null;
+      }
+      pauseSegments.push({ startedMs: seg.startedMs, endedMs: seg.endedMs });
+    }
+  }
+  const parsedSnapshot: ActiveRecordingSnapshot = {
+    v: obj.v,
     startedAt: obj.startedAt,
     phase: obj.phase,
     userId,
   };
+  if (obj.v === 2) {
+    parsedSnapshot.startedAtMs = startedAtMs;
+    parsedSnapshot.pauseSegments = pauseSegments;
+  }
+  return parsedSnapshot;
 }
 
 export interface InterruptionDecision {

@@ -7,7 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Public-facing surfaces now display the app name as "Proset Notes" (internal identifiers unchanged).
+
 ### Added
+- **App version in Settings → Account**: the Account screen now shows the running app version (same source the feedback tickets use), so "what version are you on?" is answerable inside the app.
+- **Operator credit grant/revoke**: admins can adjust a user's AI Credits from the admin panel ("Adjust credits" on each user row). Positive amounts land in the persisting purchased bucket; negative amounts revoke with a zero clamp — through the same ledger real purchases use, never a raw overwrite.
+- **Spending cap enforcement**: the monthly spending cap is now actually enforced at both charge gates (transcription includes its up-front cost; the conversion gate stops the next conversion at the cap). The client message points to support instead of a missing Settings screen.
+
+### Fixed
+- **Free-tier transcription dead end**: a recording rejected for upload ("this plan does not include cloud storage") no longer hides the Transcribe affordance — the recording is kept locally on-device and the transcribe action sends the local file to the memory-only transcription endpoint, so a free account's first recording produces a transcript. (Verified end-to-end: upload correctly refused 413, transcription succeeds, credits metered.)
+- **Support replies went nowhere**: in-app feedback and the public support form now also create a customer-owned ticket in the help desk (fail-open when the help desk is unavailable), instead of a mailbox-owned thread agents could only reply to as themselves.
+- **Post-deploy log spam**: the two limiters that were keyed by raw request IP now share the IPv6-safe key generator, removing the ERR_ERL_KEY_GEN_IPV6 error bursts after every deploy.
+- **Promo race**: redemption is now checked-and-incremented in a single Firestore transaction (a racing pair of submissions can no longer both consume the last available use) and public redemption is rate-limited to 5 attempts per minute per account.
+- **Terms said what the system doesn't do**: removed the "recordings are discarded immediately" claim (recordings are stored); the privacy policy now names the actual processors (transcription providers used in practice, the conversion provider, object storage, analytics scope) in both languages.
 - **Cycling waiting-state verbs**: conversions and the clarify modal now cycle random phase verbs ("Pondering…" / "Crafting…" / "Elucidating…") from three 20-word sets (EN + ES) while work runs. Visual-only — the accessibility label stays stable so screen readers announce each phase once. Backed by `lib/status-verbs.ts` + `lib/useCyclingStatus.ts`.
 - **Fireworks AI provider**: new `fireworks` provider hosting DeepSeek V4 Flash, now the primary model for all regular-bucket conversions (same model, ~176 t/s output, lower first-token latency). Fallback chain degrades to official DeepSeek → Groq → OpenAI if Fireworks is unconfigured. Configured via `AI_FIREWORKS_API_KEY` (bound to Cloud Run through deploy.sh).
 - **Bounded first-token timeout**: each provider attempt aborts after `AI_FIRST_TOKEN_TIMEOUT_MS` (default 20s) with no content, so a hung provider falls through to the next instead of stalling the conversion.

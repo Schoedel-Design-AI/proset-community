@@ -3,6 +3,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { AppState, Platform, type AppStateStatus } from "react-native";
 import { useAuth } from "./auth-context";
 import { getAudioUploadMetadata } from "./audio-upload-metadata";
+import { cachedTranscriptionLanguagePref, resolveTranscriptionLanguage } from "./transcription-language";
 import { getTranscriptionText, hasTranscriptionContent } from "./recording-api";
 import { getApiUrl, getAuthHeaders } from "./query-client";
 import {
@@ -551,6 +552,13 @@ export function RecordingsProvider({ children }: { children: ReactNode }) {
   const doTranscribe = useCallback((recordingId: string, audioUri: string, language: string, audioBlob?: Blob) => {
     const run = async () => {
       try {
+        // The stored picker pref (lib/transcription-language) wins over the
+        // interface heuristic; Auto keeps the caller-passed behavior so the
+        // retry path below inherits exactly what the original attempt had.
+        const effectiveLanguage = resolveTranscriptionLanguage(
+          cachedTranscriptionLanguagePref(),
+          language === "es" ? "es" : undefined,
+        );
         const baseUrl = getApiUrl();
         const url = new URL("/api/transcribe", baseUrl);
 
@@ -601,9 +609,9 @@ export function RecordingsProvider({ children }: { children: ReactNode }) {
 
               const fd = new FormData();
               fd.append("audio", new File([blob], "recording.webm", { type: blobType }));
-              if (language && language !== "en") {
-                fd.append("language", language);
-                if (language === "es") {
+              if (effectiveLanguage && effectiveLanguage !== "en") {
+                fd.append("language", effectiveLanguage);
+                if (effectiveLanguage === "es") {
                   // Bias Whisper toward Latin American / Mexican Spanish
                   fd.append("prompt", "Español latinoamericano, acento mexicano.");
                 }
@@ -729,14 +737,14 @@ export function RecordingsProvider({ children }: { children: ReactNode }) {
               let body: FormData | string;
               if (isStoredRecording) {
                 nativeHeaders["Content-Type"] = "application/json";
-                body = JSON.stringify({ language: language || undefined });
+                body = JSON.stringify({ language: effectiveLanguage || undefined });
               } else {
                 const fd = new FormData();
                 const upload = getAudioUploadMetadata(audioUri);
                 fd.append("audio", { uri: audioUri, ...upload } as any);
-                if (language && language !== "en") {
-                  fd.append("language", language);
-                  if (language === "es") {
+                if (effectiveLanguage && effectiveLanguage !== "en") {
+                  fd.append("language", effectiveLanguage);
+                  if (effectiveLanguage === "es") {
                     fd.append("prompt", "Español latinoamericano, acento mexicano.");
                   }
                 }
@@ -846,16 +854,56 @@ export function RecordingsProvider({ children }: { children: ReactNode }) {
     return run();
   }, [updateRecording]);
 
-  // Auto-retry failed transcriptions when app comes to foreground
+  // Auto-retry failed transcriptions ONLY when the app returns to foreground,
+  // with per-recording attempt cap and exponential backoff so offline/5xx
+  // errors never trigger an unbounded retry storm.
+  const MAX_AUTO_TRANSCRIPTION_RETRIES = 2;
+  const AUTO_RETRY_BASE_BACKOFF_MS = 15_000;
   const retryingRef = useRef<Set<string>>(new Set());
+  const recordingsRef = useRef<Recording[]>(recordings);
+  recordingsRef.current = recordings;
+  const autoRetryStateRef = useRef<Map<string, { count: number; lastAttemptAt: number }>>(new Map());
+  const lastAppStateRef = useRef<AppStateStatus>(AppState.currentState);
+
+  // Clear retry budget for any recording that has recovered or been removed.
+  useEffect(() => {
+    const activeIds = new Set(recordings.map((r) => r.id));
+    for (const id of Array.from(autoRetryStateRef.current.keys())) {
+      if (!activeIds.has(id)) {
+        autoRetryStateRef.current.delete(id);
+      }
+    }
+    for (const rec of recordings) {
+      if (!rec.transcriptionError && autoRetryStateRef.current.has(rec.id)) {
+        autoRetryStateRef.current.delete(rec.id);
+      }
+    }
+  }, [recordings]);
+
   useEffect(() => {
     const retryFailed = () => {
-      const failed = recordings.filter(
-        (r) => r.transcriptionError && r.transcriptionRetryable !== false && r.audioUri && !retryingRef.current.has(r.id)
-      );
+      const now = Date.now();
+      const failed = recordingsRef.current.filter((r) => {
+        if (!r.transcriptionError || r.transcriptionRetryable === false || !r.audioUri) {
+          return false;
+        }
+        if (retryingRef.current.has(r.id)) return false;
+        const prev = autoRetryStateRef.current.get(r.id);
+        if (prev) {
+          if (prev.count >= MAX_AUTO_TRANSCRIPTION_RETRIES) return false;
+          const backoffMs = AUTO_RETRY_BASE_BACKOFF_MS * Math.pow(2, prev.count - 1);
+          if (now - prev.lastAttemptAt < backoffMs) return false;
+        }
+        return true;
+      });
       if (failed.length === 0) return;
 
       for (const rec of failed) {
+        const prev = autoRetryStateRef.current.get(rec.id);
+        autoRetryStateRef.current.set(rec.id, {
+          count: (prev?.count ?? 0) + 1,
+          lastAttemptAt: now,
+        });
         retryingRef.current.add(rec.id);
         // Clear error and set transcribing so the UI updates
         updateRecording(rec.id, {
@@ -870,13 +918,15 @@ export function RecordingsProvider({ children }: { children: ReactNode }) {
       }
     };
 
-    retryFailed();
-
-    const sub = AppState.addEventListener("change", (state: AppStateStatus) => {
-      if (state === "active") retryFailed();
+    const sub = AppState.addEventListener("change", (nextState: AppStateStatus) => {
+      const prevState = lastAppStateRef.current;
+      lastAppStateRef.current = nextState;
+      if (prevState !== "active" && nextState === "active") {
+        retryFailed();
+      }
     });
     return () => sub.remove();
-  }, [recordings, doTranscribe, updateRecording]);
+  }, [doTranscribe, updateRecording]);
 
   const value = useMemo(
     () => ({

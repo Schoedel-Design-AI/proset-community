@@ -76,11 +76,11 @@ async function canonicalPacks() {
 
 test("the pack ladder is the single source of public pricing", async () => {
   const packs = await canonicalPacks();
-  assert.equal(packs.length, 6, `expected six price points, parsed ${packs.length}`);
+  assert.equal(packs.length, 5, `expected five price points, parsed ${packs.length}`);
   // Ascending price, ascending size — the ladder is readable as a table.
   const byPrice = [...packs].sort((a, b) => a.unitAmount - b.unitAmount);
-  assert.equal(byPrice[0].unitAmount, 500, "entry pack must be $5");
-  assert.equal(byPrice[5].unitAmount, 20000, "top pack must be $200");
+  assert.equal(byPrice[0].unitAmount, 1000, "entry pack must be $10");
+  assert.equal(byPrice[4].unitAmount, 20000, "top pack must be $200");
   for (let i = 1; i < byPrice.length; i += 1) {
     assert.ok(
       byPrice[i].tokenAmount > byPrice[i - 1].tokenAmount,
@@ -103,7 +103,7 @@ test("public surfaces state the entry and top pack prices", async () => {
     "server/templates/landing-page.html",
   ]) {
     const source = await read(path);
-    assert.ok(source.includes("$5"), `${path} must state the $5 entry pack`);
+    assert.ok(source.includes("$10"), `${path} must state the $10 entry pack`);
     assert.ok(source.includes("$200"), `${path} must state the $200 top pack`);
     assert.match(source, /AI Credits/i, `${path} must price in AI Credits`);
   }
@@ -141,7 +141,7 @@ test("the Community Edition overlay does not drift from the live llms file", asy
   const live = section(await read("server/templates/llms-full.txt"));
   const ce = section(await read("scripts/ce-export/extra/server/templates/llms-full.txt"));
 
-  const PRICE_FACTS = ["10,000", "25,000", "2,000,000", "$5", "$200"];
+  const PRICE_FACTS = ["10,000", "2,500", "60,000", "2,000,000", "$10", "$200"];
   for (const fact of PRICE_FACTS) {
     assert.ok(live.includes(fact), `the live llms pricing section must state ${fact}`);
     assert.ok(ce.includes(fact), `the CE overlay pricing section must state ${fact}`);

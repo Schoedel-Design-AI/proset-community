@@ -106,7 +106,7 @@ test("createAIClientForFunction instantiates an OpenAI client with proper config
   // 2026-11-26 Ollama-only canon: a CMS row for a conversion-family function
   // must resolve to the Ollama Cloud lane, never to a retired vendor.
   assert.equal(resolved.provider, "ollama");
-  assert.equal(resolved.model, "gpt-oss:120b");
+  assert.equal(resolved.model, "glm-5.3:cloud");
 });
 
 const CONVERSION_FAMILY_FUNCTIONS = [
@@ -124,7 +124,14 @@ const CONVERSION_FAMILY_FUNCTIONS = [
   "research_web_synthesis",
 ];
 
-const OLLAMA_LANES = new Set(["gpt-oss:20b", "gpt-oss:120b", "deepseek-v4-pro", "glm-5.3", "kimi-k3"]);
+// Current served canon (2026-12): no GPT open-weight rows bill a conversion.
+const OLLAMA_LANES = new Set([
+  "gpt-oss:20b", "gpt-oss:120b", // legacy billing-history aliases, never served to CMS-family calls
+  "glm-5.3:cloud", "glm-5.3", "kimi-k3:cloud", "kimi-k3", "kimi-k3.1-pro:cloud",
+  "deepseek-v4-pro:cloud", "deepseek-v4-pro", "gemma4:latest", "gemma4:cloud",
+  "mimo-v2.6-pro:latest", "mimo-v2.6-flash:latest", "minimax-m3.1-flash:latest",
+  "nemotron-3-super:latest", "muse-spark-open:latest", "beam:latest", "hy4:latest",
+]);
 
 test("conversion-family CMS rows ride the Ollama lane — no other vendor can bill a conversion", () => {
   for (const key of CONVERSION_FAMILY_FUNCTIONS) {
@@ -155,7 +162,8 @@ test("conversion-family code fallbacks in server/routes.ts point at the Ollama l
     );
   }
   assert.match(routes, /defaultProvider: "ollama"/, "conversion-family defaults name the ollama provider");
-  assert.match(routes, /"gpt-oss:120b"/, "conversion-family default models use the gpt-oss:120b served string");
+  assert.match(routes, /"gemma4:latest"/, "conversion-family default models use the 1x gemma4:latest Ollama served string");
+  assert.doesNotMatch(routes, /"gpt-oss:120b"/, "the retired gpt-oss:120b string must not be an active fallback");
 });
 
 test("transcription routes incorporate CMS models and custom settings", () => {

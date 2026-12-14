@@ -1,3 +1,4 @@
+.git
 .github
 .expo
 .playwright-cli
@@ -7,6 +8,18 @@
 .env
 .env.*
 !.env.example
+.ops.env
+.ops.env.*
+Secrets.md
+secrets.txt
+*firebase*.json
+firebase-credentials.json
+*.keystore
+*.pem
+*.key
+freescout*.html
+docs-site
+scratch
 node_modules
 server_dist
 web-build
@@ -18,7 +31,6 @@ test-results
 coverage
 aiforms-db-dump.sql
 task85-patch.diff
-secrets.txt
 npm-debug.log*
 android
 ios

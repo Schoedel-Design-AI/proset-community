@@ -320,7 +320,7 @@ router.post("/recordings/from-media", requireAuth, async (req: Request, res: Res
       return res.status(429).json({
         error: "insufficient_tokens",
         code: "insufficient_tokens",
-        message: "You've used your monthly AI Credits. Upgrade for more credits — they reset each month.",
+        message: "You've used your AI Credits. Add a credit pack in Settings to keep going — bought credits never expire.",
         cost: limitCheck.cost,
         limitType: "transcription",
         bucketKey,

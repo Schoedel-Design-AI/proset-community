@@ -99,7 +99,7 @@ test("the add-on cards are gated on the credit ladder, never on a plan", async (
   );
   assert.match(
     panel,
-    /const hasBaseLadder = currentTier !== "free" \|\| purchasedTokenBalance > 0;/,
+    /const hasBaseLadder = currentTier !== "free" \|\| featureTier !== "free" \|\| purchasedTokenBalance > 0;/,
     "the ladder flag must mirror the server's effective-tier rule",
   );
   assert.equal(

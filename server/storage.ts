@@ -31,11 +31,16 @@ export type RevenueCatWebhookApplyResult =
 export type TokenBalanceMutation = {
   monthKey: string;
   monthlyAllowance: number;
+  /** Debits drain monthly-then-purchased, clamped at zero. */
   debit?: number;
+  /** Credits land in the purchased (persisting) bucket. Mutually exclusive
+   *  with debit in one mutation. */
+  credit?: number;
 };
 
 export type TokenBalanceMutationResult = {
   monthly: number;
+  starter: number;
   purchased: number;
   total: number;
   credited: boolean;
@@ -220,6 +225,7 @@ export interface IStorage {
     getByIdentifierAndValue(identifier: string, value: string): Promise<Verification | undefined>;
     getByIdentifier(identifier: string): Promise<Verification | undefined>;
     create(verification: Verification): Promise<Verification>;
+    claimOnce(verification: Verification): Promise<boolean>;
     delete(id: string): Promise<boolean>;
   };
   
@@ -393,6 +399,7 @@ export interface IStorage {
   
   coupons: {
     getByCode(code: string): Promise<Coupon | undefined>;
+    redeemAtomically(code: string): Promise<{ ok: boolean; coupon?: Coupon; reason?: "not_found" | "exhausted" | "expired" }>;
     incrementUses(id: string): Promise<Coupon>;
     create(coupon: Omit<Coupon, "id" | "createdAt" | "updatedAt"> & { id?: string }): Promise<Coupon>;
   };

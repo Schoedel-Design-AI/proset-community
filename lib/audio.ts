@@ -1,5 +1,6 @@
 import { Platform } from "react-native";
 import { authFetch, getAuthHeaders } from "./query-client";
+import { getCurrentLanguage } from "./i18n";
 
 export namespace Audio {
   export interface RecordingStatus {
@@ -37,15 +38,24 @@ export namespace Audio {
     if (Platform.OS === "android") {
       try {
         const { PermissionsAndroid } = require("react-native");
+        const isSpanish = getCurrentLanguage() === "es";
         const granted = await PermissionsAndroid.request(
           PermissionsAndroid.PERMISSIONS.RECORD_AUDIO,
-          {
-            title: "Microphone Permission",
-            message: "Proset needs access to your microphone to record audio.",
-            buttonNeutral: "Ask Me Later",
-            buttonNegative: "Cancel",
-            buttonPositive: "OK",
-          }
+          isSpanish
+            ? {
+                title: "Permiso de micrófono",
+                message: "Proset Notes necesita acceso a tu micrófono para grabar audio.",
+                buttonNeutral: "Preguntar después",
+                buttonNegative: "Cancelar",
+                buttonPositive: "Permitir",
+              }
+            : {
+                title: "Microphone Permission",
+                message: "Proset Notes needs access to your microphone to record audio.",
+                buttonNeutral: "Ask Me Later",
+                buttonNegative: "Cancel",
+                buttonPositive: "OK",
+              }
         );
         return { granted: granted === PermissionsAndroid.RESULTS.GRANTED };
       } catch (err) {
@@ -55,6 +65,40 @@ export namespace Audio {
     }
 
     // iOS mic permissions are requested automatically by the audio session/recorder
+    return { granted: true };
+  }
+
+  /**
+   * Non-prompting permission probe (auto-record-on-open, 2026-12-02). Unlike
+   * requestPermissionsAsync this never raises a dialog: on Android it checks
+   * the OS grant state; on web it queries the Permissions API without
+   * activating the microphone; iOS reports granted and lets the OS prompt on
+   * first recorder use (the same assumption requestPermissionsAsync makes).
+   */
+  export async function getPermissionsAsync() {
+    if (Platform.OS === "web") {
+      try {
+        if (typeof navigator !== "undefined" && navigator.permissions) {
+          const result = await navigator.permissions.query({ name: "microphone" as PermissionName });
+          return { granted: result.state === "granted" };
+        }
+        // Permissions API not available — the recording path itself gates
+        // access, so mirror the request path's assumption.
+        return { granted: true };
+      } catch {
+        return { granted: true };
+      }
+    }
+    if (Platform.OS === "android") {
+      try {
+        const { PermissionsAndroid } = require("react-native");
+        const granted = await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO);
+        return { granted: granted === true };
+      } catch (err) {
+        console.warn("Android mic permission check failed:", err);
+        return { granted: false };
+      }
+    }
     return { granted: true };
   }
 
@@ -155,9 +199,11 @@ export namespace Audio {
             AudioSourceAndroidType,
             OutputFormatAndroidType,
           } = require("react-native-nitro-sound");
-          const path = `${Dirs.CacheDir}/recording-${Date.now()}.m4a`;
+          // Persist native recordings in DocumentDir (not evictable CacheDir) so
+          // offline or local-only takes survive Android storage pressure.
+          const path = `${Dirs.DocumentDir}/recording-${Date.now()}.m4a`;
           // AAC in an MPEG-4 container is natively supported by Android's
-          // MediaRecorder and by every cloud transcription provider in Proset's
+          // MediaRecorder and by every cloud transcription provider in Proset Notes'
           // latency-first pipeline. The previous library mislabeled an
           // AMR/default MediaRecorder stream as PCM WAV.
           this.uri = await this.nativeSound.startRecorder(path, {

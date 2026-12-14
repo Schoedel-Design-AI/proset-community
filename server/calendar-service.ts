@@ -30,54 +30,281 @@ export interface ParsedEvent {
   attendees?: string[];
 }
 
+const MONTH_NAME_TO_NUMBER: Record<string, string> = {
+  jan: "01",
+  january: "01",
+  feb: "02",
+  february: "02",
+  mar: "03",
+  march: "03",
+  apr: "04",
+  april: "04",
+  may: "05",
+  jun: "06",
+  june: "06",
+  jul: "07",
+  july: "07",
+  aug: "08",
+  august: "08",
+  sep: "09",
+  sept: "09",
+  september: "09",
+  oct: "10",
+  october: "10",
+  nov: "11",
+  november: "11",
+  dec: "12",
+  december: "12",
+};
+
+function isPlaceholderEmpty(raw?: string): boolean {
+  const trimmed = String(raw || "").trim();
+  if (!trimmed) return true;
+  return /^(?:\(?\s*(?:none|n\/a|null|empty|not specified|not stated|not provided|no [^)]*)\s*\)?|[-—–]+|""|'')$/i.test(
+    trimmed,
+  );
+}
+
+function cleanOptionalField(raw?: string): string {
+  const trimmed = String(raw || "").trim();
+  return isPlaceholderEmpty(trimmed) ? "" : trimmed;
+}
+
+function normalizeIsoDate(raw?: string): string {
+  const trimmed = String(raw || "").trim();
+  if (!trimmed) return "";
+  const isoMatch = trimmed.match(/\b(\d{4}-\d{2}-\d{2})\b/);
+  if (isoMatch) return isoMatch[1];
+
+  // Natural English date: e.g. "Friday, December 25, 2026" or "Dec 25th, 2026"
+  const naturalMatch = trimmed.match(
+    /\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})\b/i,
+  );
+  if (naturalMatch) {
+    const month = MONTH_NAME_TO_NUMBER[naturalMatch[1].toLowerCase()];
+    const day = String(parseInt(naturalMatch[2], 10)).padStart(2, "0");
+    const year = naturalMatch[3];
+    if (month) return `${year}-${month}-${day}`;
+  }
+  return "";
+}
+
+function normalizeTime24(raw?: string): string {
+  const trimmed = String(raw || "").trim();
+  if (isPlaceholderEmpty(trimmed) || /\ball[\s-]?day\b/i.test(trimmed)) return "";
+
+  const hmMatch = trimmed.match(/\b(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?\b/i);
+  if (hmMatch) {
+    let hours = parseInt(hmMatch[1], 10);
+    const mins = parseInt(hmMatch[2], 10);
+    const ampm = hmMatch[4]?.toUpperCase();
+    if (ampm === "PM" && hours < 12) hours += 12;
+    if (ampm === "AM" && hours === 12) hours = 0;
+    if (hours >= 0 && hours <= 23 && mins >= 0 && mins <= 59) {
+      return `${String(hours).padStart(2, "0")}:${String(mins).padStart(2, "0")}`;
+    }
+  }
+
+  const hOnlyMatch = trimmed.match(/\b(\d{1,2})\s*(AM|PM)\b/i);
+  if (hOnlyMatch) {
+    let hours = parseInt(hOnlyMatch[1], 10);
+    const ampm = hOnlyMatch[2].toUpperCase();
+    if (ampm === "PM" && hours < 12) hours += 12;
+    if (ampm === "AM" && hours === 12) hours = 0;
+    if (hours >= 0 && hours <= 23) {
+      return `${String(hours).padStart(2, "0")}:00`;
+    }
+  }
+
+  return "";
+}
+
+function parseAttendeesValue(raw: unknown): string[] {
+  if (Array.isArray(raw)) {
+    return raw.map((item) => String(item || "").trim()).filter((item) => !isPlaceholderEmpty(item));
+  }
+  const str = String(raw || "").trim();
+  if (isPlaceholderEmpty(str)) return [];
+  if (str.startsWith("[")) {
+    try {
+      const parsed = JSON.parse(str);
+      if (Array.isArray(parsed)) {
+        return parsed.map((item) => String(item || "").trim()).filter((item) => !isPlaceholderEmpty(item));
+      }
+    } catch {}
+  }
+  return str
+    .split(/[,;]/)
+    .map((item) => item.trim())
+    .filter((item) => !isPlaceholderEmpty(item));
+}
+
+function normalizeParsedEvent(raw: Record<string, any>): ParsedEvent | null {
+  const title = cleanOptionalField(raw.title);
+  const startDate = normalizeIsoDate(raw.startDate);
+  if (!title || !startDate) return null;
+
+  const endDate = normalizeIsoDate(raw.endDate) || startDate;
+  const startTime = normalizeTime24(raw.startTime);
+  const endTime = normalizeTime24(raw.endTime);
+  const rawAllDay = raw.allDay;
+  const allDay =
+    typeof rawAllDay === "boolean"
+      ? rawAllDay || !startTime
+      : typeof rawAllDay === "string"
+        ? /^true$/i.test(rawAllDay.trim()) || !startTime
+        : !startTime;
+
+  return {
+    title,
+    description: cleanOptionalField(raw.description),
+    location: cleanOptionalField(raw.location),
+    startDate,
+    startTime: allDay ? "" : startTime,
+    endDate,
+    endTime: allDay ? "" : endTime,
+    allDay,
+    recurrence: cleanOptionalField(raw.recurrence),
+    attendees: parseAttendeesValue(raw.attendees),
+  };
+}
+
+function parseKeyValueEventSection(sectionText: string): ParsedEvent[] {
+  const results: ParsedEvent[] = [];
+  let draft: Record<string, any> = {};
+
+  const flushDraft = () => {
+    const normalized = normalizeParsedEvent(draft);
+    if (normalized) results.push(normalized);
+    draft = {};
+  };
+
+  const lines = sectionText.split(/\r?\n/);
+  for (const rawLine of lines) {
+    const stripped = rawLine
+      .trim()
+      .replace(/^[-*•]\s+/, "")
+      .replace(/^\*\*([^*]+)\*\*\s*:/, "$1:")
+      .replace(/^__([^_]+)__\s*:/, "$1:");
+    if (!stripped) continue;
+
+    const kvMatch = stripped.match(/^([a-zA-Z][a-zA-Z0-9 _-]{1,24})\s*:\s*(.*)$/);
+    if (!kvMatch) continue;
+
+    const key = kvMatch[1].toLowerCase().replace(/[\s_-]+/g, "");
+    const value = kvMatch[2].trim();
+
+    if (key === "title" || key === "event" || key === "summary") {
+      if (draft.title && draft.startDate) {
+        flushDraft();
+      }
+      if (value) draft.title = value;
+      continue;
+    }
+    if (key === "description" || key === "notes") {
+      if (value) draft.description = value;
+      continue;
+    }
+    if (key === "location" || key === "where") {
+      if (value) draft.location = value;
+      continue;
+    }
+    if (key === "startdate" || key === "date") {
+      const iso = normalizeIsoDate(value);
+      if (iso) draft.startDate = iso;
+      continue;
+    }
+    if (key === "enddate") {
+      const iso = normalizeIsoDate(value);
+      if (iso) draft.endDate = iso;
+      continue;
+    }
+    if (key === "starttime" || key === "time") {
+      const rangeParts = value.split(/\s*(?:-|–|—|\bto\b)\s*/i);
+      if (rangeParts.length === 2 && normalizeTime24(rangeParts[0]) && normalizeTime24(rangeParts[1])) {
+        draft.startTime = normalizeTime24(rangeParts[0]);
+        draft.endTime = normalizeTime24(rangeParts[1]);
+        draft.allDay = false;
+      } else {
+        draft.startTime = value;
+        if (/\ball[\s-]?day\b/i.test(value)) draft.allDay = true;
+      }
+      continue;
+    }
+    if (key === "endtime") {
+      draft.endTime = value;
+      continue;
+    }
+    if (key === "allday") {
+      if (/^(true|yes)$/i.test(value)) draft.allDay = true;
+      else if (/^(false|no)$/i.test(value)) draft.allDay = false;
+      continue;
+    }
+    if (key === "recurrence") {
+      draft.recurrence = value;
+      continue;
+    }
+    if (key === "attendees") {
+      if (value) draft.attendees = parseAttendeesValue(value);
+      continue;
+    }
+  }
+
+  flushDraft();
+  return results;
+}
+
 export function parseEventJson(content: string): ParsedEvent[] {
   const events: ParsedEvent[] = [];
 
-  const jsonMatch = content.match(/```json\s*([\s\S]*?)```/);
+  const jsonMatch = content.match(/```json\s*([\s\S]*?)```/i);
   if (jsonMatch) {
     try {
       const parsed = JSON.parse(jsonMatch[1]);
       const arr = Array.isArray(parsed) ? parsed : parsed.events || [parsed];
       for (const e of arr) {
-        if (e.title && e.startDate) {
-          events.push({
-            title: e.title,
-            description: e.description || "",
-            location: e.location || "",
-            startDate: e.startDate,
-            startTime: e.startTime || "",
-            endDate: e.endDate || e.startDate,
-            endTime: e.endTime || "",
-            allDay: e.allDay ?? !e.startTime,
-            recurrence: e.recurrence || "",
-            attendees: e.attendees || [],
-          });
-        }
+        const normalized = e && typeof e === "object" ? normalizeParsedEvent(e) : null;
+        if (normalized) events.push(normalized);
       }
     } catch {}
   }
 
   if (events.length === 0) {
-    try {
-      const parsed = JSON.parse(content);
-      const arr = Array.isArray(parsed) ? parsed : parsed.events || [parsed];
-      for (const e of arr) {
-        if (e.title && e.startDate) {
-          events.push({
-            title: e.title,
-            description: e.description || "",
-            location: e.location || "",
-            startDate: e.startDate,
-            startTime: e.startTime || "",
-            endDate: e.endDate || e.startDate,
-            endTime: e.endTime || "",
-            allDay: e.allDay ?? !e.startTime,
-            recurrence: e.recurrence || "",
-            attendees: e.attendees || [],
-          });
+    const candidates: string[] = [content.trim()];
+    const strippedLabel = content.trim().replace(/^json\s+/i, "").trim();
+    if (strippedLabel !== candidates[0]) candidates.push(strippedLabel);
+    const arrayMatch = content.match(/\[\s*\{[\s\S]*\}\s*\]/);
+    if (arrayMatch) candidates.push(arrayMatch[0]);
+
+    for (const candidate of candidates) {
+      if (events.length > 0) break;
+      try {
+        const parsed = JSON.parse(candidate);
+        const arr = Array.isArray(parsed) ? parsed : parsed.events || [parsed];
+        for (const e of arr) {
+          const normalized = e && typeof e === "object" ? normalizeParsedEvent(e) : null;
+          if (normalized) events.push(normalized);
         }
+      } catch {}
+    }
+  }
+
+  if (events.length === 0) {
+    // Plain-text / non-markdown conversions often emit a "CALENDAR FIELDS" key-value
+    // section instead of fenced JSON. Prefer that dedicated section first so we don't
+    // duplicate an earlier prose SUMMARY section.
+    const fieldsHeaderMatch = content.match(/(?:^|\n)\s*(?:#{1,6}\s*)?CALENDAR FIELDS[^\n]*\n([\s\S]*)$/i);
+    if (fieldsHeaderMatch) {
+      const parsedFields = parseKeyValueEventSection(fieldsHeaderMatch[1]);
+      if (parsedFields.length > 0) {
+        return parsedFields;
       }
-    } catch {}
+    }
+
+    const fallbackParsed = parseKeyValueEventSection(content);
+    if (fallbackParsed.length > 0) {
+      return fallbackParsed;
+    }
   }
 
   return events;

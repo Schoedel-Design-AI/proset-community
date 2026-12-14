@@ -1,4 +1,5 @@
 import { Router, json, type Request, type Response } from "express";
+import { timingSafeEqual } from "node:crypto";
 import { CmsBundleSchema } from "./cms-schema";
 import { cmsService } from "./cms-service";
 
@@ -15,11 +16,14 @@ function isAuthorized(req: Request): boolean {
   const syncSecret = process.env.CMS_SYNC_SECRET?.trim();
   const superAdminPassword = process.env.SUPER_ADMIN_PASSWORD?.trim();
 
-  if (syncSecret && token === syncSecret) {
-    return true;
-  }
-  if (superAdminPassword && token === superAdminPassword) {
-    return true;
+  // Use constant-time comparison to avoid leaking secret length/contents.
+  const tokenBuf = Buffer.from(token);
+  for (const candidate of [syncSecret, superAdminPassword]) {
+    if (!candidate) continue;
+    const candBuf = Buffer.from(candidate);
+    if (candBuf.length === tokenBuf.length && timingSafeEqual(candBuf, tokenBuf)) {
+      return true;
+    }
   }
   return false;
 }
@@ -28,7 +32,10 @@ function isAuthorized(req: Request): boolean {
  * GET /api/admin/cms-status
  * Returns health and statistics about the active in-memory CMS bundle.
  */
-cmsSyncRouter.get("/cms-status", (_req: Request, res: Response) => {
+cmsSyncRouter.get("/cms-status", (req: Request, res: Response) => {
+  if (!isAuthorized(req)) {
+    return res.status(401).json({ error: "Unauthorized" });
+  }
   const status = cmsService.getStatus();
   res.json({
     status: "ok",

@@ -51,7 +51,7 @@ export default function RefundScreen() {
           </Text>
           <Pressable
             style={styles.linkButton}
-            onPress={() => Linking.openURL("mailto:support@proset.ai?subject=Proset%20refund%20request")}
+            onPress={() => Linking.openURL("mailto:support@proset.ai?subject=Proset%20Notes%20refund%20request")}
             accessibilityRole="link"
           >
             <Feather name="mail" size={14} color={Colors.primary} />

@@ -48,11 +48,30 @@ export function registerBucketRoutes(app: Express) {
         return res.status(403).json({ error: "Access denied." });
       }
 
-      res.setHeader("Content-Type", record.mimeType);
+      const normalizedMime = String(record.mimeType || "application/octet-stream").split(";")[0].trim().toLowerCase();
+      const SAFE_INLINE_MIMES = new Set([
+        "application/pdf",
+        "image/png",
+        "image/jpeg",
+        "image/webp",
+        "image/gif",
+        "text/plain",
+      ]);
+      const allowInline =
+        normalizedMime.startsWith("audio/") ||
+        normalizedMime.startsWith("video/") ||
+        SAFE_INLINE_MIMES.has(normalizedMime);
+      const disposition = allowInline ? "inline" : "attachment";
+
+      // nosniff + attachment for anything that is not audio/video/safe-inline:
+      // an uploaded HTML or SVG document served inline would execute on the app
+      // origin with the viewer's session.
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader("Content-Type", allowInline ? normalizedMime : "application/octet-stream");
       if (record.fileSize) {
         res.setHeader("Content-Length", record.fileSize.toString());
       }
-      res.setHeader("Content-Disposition", `inline; filename="${encodeURIComponent(record.originalName)}"`);
+      res.setHeader("Content-Disposition", `${disposition}; filename="${encodeURIComponent(record.originalName)}"`);
       res.setHeader("Cache-Control", "private, max-age=3600");
       const stream = await downloadFileAsStream(record.bucketKey);
       stream.on("error", (err) => {
@@ -135,11 +154,30 @@ export function registerBucketRoutes(app: Express) {
       const record = await getBucketFileById(fileId);
       if (!record || record.userId !== userId) return res.status(404).json({ error: "File not found." });
 
-      res.setHeader("Content-Type", record.mimeType);
+      const normalizedMime = String(record.mimeType || "application/octet-stream").split(";")[0].trim().toLowerCase();
+      const SAFE_INLINE_MIMES = new Set([
+        "application/pdf",
+        "image/png",
+        "image/jpeg",
+        "image/webp",
+        "image/gif",
+        "text/plain",
+      ]);
+      const allowInline =
+        normalizedMime.startsWith("audio/") ||
+        normalizedMime.startsWith("video/") ||
+        SAFE_INLINE_MIMES.has(normalizedMime);
+      const disposition = allowInline ? "inline" : "attachment";
+
+      // nosniff + attachment for anything that is not audio/video/safe-inline:
+      // an uploaded HTML or SVG document served inline would execute on the app
+      // origin with the viewer's session.
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader("Content-Type", allowInline ? normalizedMime : "application/octet-stream");
       if (record.fileSize) {
         res.setHeader("Content-Length", record.fileSize.toString());
       }
-      res.setHeader("Content-Disposition", `inline; filename="${encodeURIComponent(record.originalName)}"`);
+      res.setHeader("Content-Disposition", `${disposition}; filename="${encodeURIComponent(record.originalName)}"`);
       res.setHeader("Cache-Control", "private, max-age=3600");
       const stream = await downloadFileAsStream(record.bucketKey);
       stream.on("error", (err) => {

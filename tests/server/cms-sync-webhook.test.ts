@@ -18,14 +18,9 @@ test("cmsSyncRouter provides status and hot-reload webhook", async () => {
   const baseUrl = `http://127.0.0.1:${address.port}`;
 
   try {
-    // 1. GET /api/admin/cms-status
-    const statusRes = await fetch(`${baseUrl}/api/admin/cms-status`);
-    assert.equal(statusRes.status, 200);
-    const statusData = await statusRes.json();
-    assert.equal(statusData.status, "ok");
-    assert.ok(statusData.cms.isInitialized);
-    assert.equal(statusData.cms.counts.aiFunctions, 17);
-    assert.equal(statusData.cms.counts.aiModels, 21);
+    // 1. GET /api/admin/cms-status without token -> 401
+    const unauthStatusRes = await fetch(`${baseUrl}/api/admin/cms-status`);
+    assert.equal(unauthStatusRes.status, 401);
 
     // 2. POST /api/admin/cms-sync without token -> 401
     const unauthRes = await fetch(`${baseUrl}/api/admin/cms-sync`, {
@@ -50,6 +45,19 @@ test("cmsSyncRouter provides status and hot-reload webhook", async () => {
     const originalSecret = process.env.CMS_SYNC_SECRET;
     try {
       process.env.CMS_SYNC_SECRET = "test-sync-secret-123";
+
+      // 3b. GET /api/admin/cms-status with valid token -> 200
+      const statusRes = await fetch(`${baseUrl}/api/admin/cms-status`, {
+        headers: {
+          Authorization: "Bearer test-sync-secret-123",
+        },
+      });
+      assert.equal(statusRes.status, 200);
+      const statusData = await statusRes.json();
+      assert.equal(statusData.status, "ok");
+      assert.ok(statusData.cms.isInitialized);
+      assert.equal(statusData.cms.counts.aiFunctions, 17);
+      assert.equal(statusData.cms.counts.aiModels, 31);
 
       // 4. POST /api/admin/cms-sync with invalid bundle payload -> 400
       const badPayloadRes = await fetch(`${baseUrl}/api/admin/cms-sync`, {

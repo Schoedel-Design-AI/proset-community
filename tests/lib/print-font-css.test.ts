@@ -119,7 +119,7 @@ test("the sample document shows real text in the chosen family", () => {
   assert.match(html, /font-family: 'Inter'/);
   assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/, "sample text must be escaped");
   assert.equal(html.includes("<script>alert(1)</script>"), false, "the sample must not execute pasted markup");
-  assert.match(html, /Proset AI/);
+  assert.match(html, /Proset Notes/);
 });
 
 test("a system-stack preview performs no network fetches at all", () => {

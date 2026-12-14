@@ -54,19 +54,17 @@ export function getStripeLookupKey(item: StripeCatalogItem, interval: BillingInt
 // ---------------------------------------------------------------------------
 
 /**
- * Prepaid AI Credit packs (one-time, never-expiring). Barry's locked ladder
- * (2026-11-26): $5/$10/$20/$50/$100/$200 with a linear volume ladder — each
- * larger tier adds 1,000 credits per dollar spent. `tokens_25k` stays the $5
- * pack (same size as the previous $4.99 entry, price moved to a round $5.00).
+ * Prepaid AI Credit packs (one-time, never-expiring). Optimized 5-pack ladder
+ * (2026-12-05, Barry decision): $10/$20/$50/$100/$200 with a linear volume
+ * ladder — each larger tier adds 1,000 credits per dollar spent.
  */
 export type TokenPackId =
-  | "tokens_25k"
   | "tokens_60k"
   | "tokens_140k"
   | "tokens_400k"
   | "tokens_900k"
   | "tokens_2m";
-export type StorageAddonId = "storage_5gb" | "storage_25gb" | "storage_100gb";
+export type StorageAddonId = "storage_25gb" | "storage_100gb";
 
 export type TokenPackCatalogEntry = {
   name: string;
@@ -79,10 +77,10 @@ export type TokenPackCatalogEntry = {
    * takes, 60-minute media import, 5 GB storage, 50 MB file imports, 1 GB
    * uploads) for the life of the account.
    *
-   * It unlocks LIMITS, not a bigger monthly allowance: the free 10,000 credits
-   * per month are unaffected, because prepaid means you pay for what you use.
-   * See `getEffectiveFeatureTier` in server/usage-service.ts, which reads the
-   * recorded unlock rather than the tier.
+   * It unlocks LIMITS, not a bigger monthly allowance: the free 2,500 credits
+   * per month drip is unaffected, because prepaid means you pay for what you
+   * use. See `getEffectiveFeatureTier` in server/usage-service.ts, which reads
+   * the recorded unlock rather than the tier.
    */
   unlocksPro?: boolean;
 };
@@ -96,33 +94,27 @@ export type StorageAddonCatalogEntry = {
 };
 
 export const TOKEN_PACK_CATALOG: Record<TokenPackId, TokenPackCatalogEntry> = {
-  tokens_25k: {
-    name: "25,000 AI Credits",
-    description: "Add 25,000 AI Credits to your balance.",
-    lookupKey: "proset_tokens_25k",
-    tokenAmount: 25000,
-    unitAmount: 500,
-  },
   tokens_60k: {
     name: "60,000 AI Credits",
-    description: "Add 60,000 AI Credits to your balance.",
+    description: "Add 60,000 AI Credits to your balance and unlock Base workspace limits.",
     lookupKey: "proset_tokens_60k",
     tokenAmount: 60000,
     unitAmount: 1000,
   },
   tokens_140k: {
     name: "140,000 AI Credits",
-    description: "Add 140,000 AI Credits to your balance.",
+    description: "Add 140,000 AI Credits to your balance and unlock Base workspace limits.",
     lookupKey: "proset_tokens_140k",
     tokenAmount: 140000,
     unitAmount: 2000,
   },
   tokens_400k: {
     name: "400,000 AI Credits",
-    description: "Add 400,000 AI Credits to your balance.",
+    description: "Add 400,000 AI Credits to your balance, and unlock Pro limits for good.",
     lookupKey: "proset_tokens_400k",
     tokenAmount: 400000,
     unitAmount: 5000,
+    unlocksPro: true,
   },
   tokens_900k: {
     name: "900,000 AI Credits",
@@ -143,23 +135,16 @@ export const TOKEN_PACK_CATALOG: Record<TokenPackId, TokenPackCatalogEntry> = {
 };
 
 export const STORAGE_ADDON_CATALOG: Record<StorageAddonId, StorageAddonCatalogEntry> = {
-  storage_5gb: {
-    name: "+5 GB Storage",
-    description: "Add 5 GB of storage to your Pro plan.",
-    lookupKey: "proset_storage_5gb",
-    gb: 5,
-    monthlyAmount: 99,
-  },
   storage_25gb: {
     name: "+25 GB Storage",
-    description: "Add 25 GB of storage to your Pro plan.",
+    description: "Add 25 GB of cloud storage to your account.",
     lookupKey: "proset_storage_25gb",
     gb: 25,
     monthlyAmount: 299,
   },
   storage_100gb: {
     name: "+100 GB Storage",
-    description: "Add 100 GB of storage to your Pro plan.",
+    description: "Add 100 GB of cloud storage to your account.",
     lookupKey: "proset_storage_100gb",
     gb: 100,
     monthlyAmount: 599,

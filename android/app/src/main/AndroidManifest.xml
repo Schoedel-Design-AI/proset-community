@@ -70,6 +70,7 @@
         <data android:path="/files"/>
         <data android:path="/music"/>
         <data android:path="/settings"/>
+        <data android:pathPrefix="/settings/"/>
         <data android:path="/admin"/>
         <data android:path="/mfa-setup"/>
         <data android:path="/force-change-password"/>

@@ -56,15 +56,15 @@ export default function DiscordLinkScreen() {
     success: { title: "Discord está vinculado", detail: "Ya puedes volver a Discord y ejecutar /proset record." },
     invalid_state: { title: "El enlace venció", detail: "Vuelve a Discord y ejecuta /proset link para crear uno nuevo." },
     identity_mismatch: { title: "La cuenta no coincide", detail: "Inicia sesión en Discord con la misma cuenta que ejecutó el comando." },
-    discord_in_use: { title: "Discord ya está vinculado", detail: "Esta cuenta de Discord está vinculada con otra cuenta de Proset." },
-    user_has_other: { title: "Proset ya está vinculado", detail: "Desvincula primero la cuenta de Discord anterior." },
+    discord_in_use: { title: "Discord ya está vinculado", detail: "Esta cuenta de Discord está vinculada con otra cuenta de Proset Notes." },
+    user_has_other: { title: "Proset Notes ya está vinculado", detail: "Desvincula primero la cuenta de Discord anterior." },
     oauth_failed: { title: "No se pudo vincular", detail: "Vuelve a Discord e inténtalo de nuevo." },
   } : {
     success: { title: "Discord is linked", detail: "You can return to Discord and run /proset record." },
     invalid_state: { title: "The link expired", detail: "Return to Discord and run /proset link to create a new one." },
     identity_mismatch: { title: "The account did not match", detail: "Sign in to Discord with the same account that ran the command." },
-    discord_in_use: { title: "Discord is already linked", detail: "This Discord account is linked to another Proset account." },
-    user_has_other: { title: "Proset is already linked", detail: "Unlink the previous Discord account first." },
+    discord_in_use: { title: "Discord is already linked", detail: "This Discord account is linked to another Proset Notes account." },
+    user_has_other: { title: "Proset Notes is already linked", detail: "Unlink the previous Discord account first." },
     oauth_failed: { title: "Linking failed", detail: "Return to Discord and try again." },
   };
   const result = params.result ? resultText[params.result] : null;
@@ -72,7 +72,7 @@ export default function DiscordLinkScreen() {
   return (
     <View style={styles.page}>
       <View style={styles.card}>
-        <Text style={styles.brand}>Proset AI + Discord</Text>
+        <Text style={styles.brand}>Proset Notes + Discord</Text>
         {!params.state && !params.result && linked !== null ? (
           <>
             <Text style={styles.title}>{linked
@@ -98,13 +98,13 @@ export default function DiscordLinkScreen() {
             <Text style={styles.title}>{result?.title || (spanish ? "No se pudo vincular" : "Couldn’t link Discord")}</Text>
             <Text style={styles.detail}>{result?.detail || error}</Text>
             <Pressable style={styles.button} onPress={() => router.replace("/")}>
-              <Text style={styles.buttonText}>{spanish ? "Abrir Proset" : "Open Proset"}</Text>
+              <Text style={styles.buttonText}>{spanish ? "Abrir Proset Notes" : "Open Proset Notes"}</Text>
             </Pressable>
           </>
         )}
         <Text style={styles.privacy}>{spanish
-          ? "Proset solo guarda mensajes de voz que tú eliges. Un resultado nunca se publica sin una confirmación adicional."
-          : "Proset saves only voice messages you choose. A result is never posted publicly without a separate confirmation."}</Text>
+          ? "Proset Notes solo guarda mensajes de voz que tú eliges. Un resultado nunca se publica sin una confirmación adicional."
+          : "Proset Notes saves only voice messages you choose. A result is never posted publicly without a separate confirmation."}</Text>
       </View>
     </View>
   );

@@ -126,7 +126,9 @@ function normalizeBucketKey(bucketKey: string): string {
 function resolveLocalPath(bucketKey: string): string {
   const root = getLocalStorageRoot();
   const resolved = path.resolve(root, normalizeBucketKey(bucketKey));
-  if (!resolved.toLowerCase().startsWith(root.toLowerCase())) {
+  const resolvedLower = resolved.toLowerCase();
+  const rootLower = root.toLowerCase();
+  if (resolvedLower !== rootLower && !resolvedLower.startsWith(rootLower + path.sep)) {
     throw new Error(`Invalid bucket key: ${bucketKey}`);
   }
   return resolved;
@@ -504,14 +506,36 @@ export async function deleteBucketFileRecord(fileId: string, userId: string) {
 export async function deleteAllUserBucketFiles(userId: string): Promise<number> {
   const files = await storage.bucketFiles.getByUser(userId);
   const failures: string[] = [];
+  const deletedKeys = new Set<string>();
   for (const f of files) {
     try {
       await deleteFile(f.bucketKey);
+      deletedKeys.add(normalizeBucketKey(f.bucketKey));
       await storage.bucketFiles.delete(f.id);
     } catch {
       // Keep metadata for failed objects so deletion can be retried and the
       // object does not become an undiscoverable orphan.
       failures.push(f.id);
+    }
+  }
+  // Also sweep any untracked objects stored under the user's namespace
+  // (e.g. imported media audio under users/<userId>/recordings/ or abandoned
+  // uploads under users/<userId>/uploads/) so account deletion leaves zero orphans.
+  let sweptCount = 0;
+  if (userId && !userId.includes("/")) {
+    const userPrefix = `users/${userId}/`;
+    const prefixKeys = await listFiles(userPrefix);
+    for (const key of prefixKeys) {
+      const normalized = normalizeBucketKey(key);
+      if (deletedKeys.has(normalized)) continue;
+      if (!isBucketKeyOwnedByUser(normalized, userId)) continue;
+      try {
+        await deleteFile(normalized);
+        deletedKeys.add(normalized);
+        sweptCount += 1;
+      } catch {
+        failures.push(normalized);
+      }
     }
   }
   if (failures.length > 0) {
@@ -520,7 +544,7 @@ export async function deleteAllUserBucketFiles(userId: string): Promise<number> 
       { code: "bucket_cleanup_incomplete", failedCount: failures.length },
     );
   }
-  return files.length;
+  return files.length + sweptCount;
 }
 
 export function isBucketUri(uri: string): boolean {

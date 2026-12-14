@@ -19,12 +19,18 @@ import {
 import {
   RESEARCH_FORMS_TYPES,
   researchFormWebDefault,
-  searchAcademicSourcesMulti,
+  searchAcademicSourcesMultiReported,
   formatLedger,
   isBlockedSource,
   isAcademicLookalike,
   extractYearWindow,
 } from "./research-sources";
+import { formatLibraryLedger, selectRelatedRecordings } from "./personal-library-retrieval";
+import {
+  collectKnownSources,
+  formatCitationCheckNote,
+  verifyCitations,
+} from "./research-citation-verification";
 import { requireAuth, getSessionFromRequest } from "./auth";
 import { auth as adminAuth, firebaseAuthMode } from "./firebase-admin";
 import { storage } from "./storage";
@@ -82,7 +88,7 @@ import {
   toPublicConnectorProvider,
   type ConnectorType,
 } from "./connector-service";
-import { checkConversionLimit, computeConversionTokenCost, deductConversionTokens, getUserUsageSummary, getStorageLimit, getMaxFileImportSize, isConversionTypeAllowed, getUserTier, FREE_CONVERSION_TYPES, getAllowedFileTypes, getRequiredTierForFileType, TIER_CONVERSION_TYPES, getUserModules, MODULE_CONVERSION_TYPES, ALL_MODULE_TYPES, getSelfServiceModuleState, getSelfServiceModulesForUser } from "./usage-service";
+import { checkConversionLimit, computeConversionTokenCost, deductConversionTokens, estimateMinimumConversionCredits, getEffectiveFeatureTier, getUserUsageSummary, getStorageLimit, getMaxFileImportSize, isConversionTypeAllowed, getUserTier, FREE_CONVERSION_TYPES, getAllowedFileTypes, getRequiredTierForFileType, TIER_CONVERSION_TYPES, getUserModules, MODULE_CONVERSION_TYPES, ALL_MODULE_TYPES, getSelfServiceModuleState, getSelfServiceModulesForUser } from "./usage-service";
 import { CONVERSION_COMPLEXITY_MAP } from "../lib/utils";
 import { registerBucketRoutes } from "./bucket-routes";
 import { registerKbRoutes } from "./kb-routes";
@@ -93,7 +99,7 @@ import {
   sanitizeConversionOutput,
   sanitizePromptContextForTarget,
 } from "./conversion-post-processor";
-import { createOpenAIClient, getAIModel, getChatCompletionTokenOptions, hasDedicatedAIProviderConfig } from "./openai-client";
+import { createOpenAIClient, createAIClientForFunction, getAIModel, getChatCompletionTokenOptions, hasDedicatedAIProviderConfig } from "./openai-client";
 import {
   getConfiguredConversionModelCatalog,
   resolveConversionModelRouteChain,
@@ -236,18 +242,38 @@ INSTRUCTIONS:
 If there are no meaningful new patterns to learn, return: []
 Return ONLY the JSON array, no other text.`;
 
-    const reflectionClient = createOpenAIClient("groq");
-    const reflectionModel = process.env.GROQ_ADVANCED_MODEL?.trim() || "openai/gpt-oss-120b";
-    const response = await reflectionClient.chat.completions.create({
-      model: reflectionModel,
+    // Skip background reflection when the account has no remaining credits so
+    // exhausted accounts cannot generate unbilled background LLM spend.
+    const reflectionLimit = await checkConversionLimit(userId, conversionType);
+    if (!reflectionLimit.allowed) return;
+
+    // Provider-neutral on purpose: the CE user's own configured provider (Ollama
+    // by default) runs this, on the cheap 1x lane, and the actual tokens are
+    // metered. The old snapshot called a hardcoded Groq client, which both broke
+    // for self-hosters without a Groq key and spent credits nobody billed.
+    const reflectionRes = createAIClientForFunction("learning_reflection", {
+      defaultProvider: "ollama",
+      defaultModel: process.env.AI_OLLAMA_REFLECTION_MODEL?.trim() || "gemma4:latest",
+      maxTokens: 800,
+      temperature: 0.3,
+    });
+    const response = await reflectionRes.client.chat.completions.create({
+      model: reflectionRes.model,
       messages: [
         { role: "system", content: reflectionPrompt },
       ],
-      max_completion_tokens: 800,
-      temperature: 0.3,
+      ...reflectionRes.tokenOptions,
+      temperature: reflectionRes.temperature ?? 0.3,
     });
 
     const raw = response.choices[0]?.message?.content?.trim() || "[]";
+    const reflectionCost = computeConversionTokenCost({
+      usage: (response as any)?.usage ?? null,
+      inputText: reflectionPrompt,
+      outputText: raw,
+      modelId: reflectionRes.model,
+    });
+    await deductConversionTokens(userId, reflectionCost).catch(() => {});
     let insights: any[];
     try {
       const cleaned = raw.replace(/```json\n?/g, "").replace(/```\n?/g, "").trim();
@@ -527,33 +553,66 @@ ${countInstruction}
 - For tabular/CSV data: which columns are most relevant, what the data represents if unclear, how to interpret ambiguous values, what specific analysis or output the user wants.
 Be concise. When in doubt, prefer NOT asking — converting with reasonable assumptions beats interrupting the user.${langInstruction}`;
 
-      const timeoutMs = sourceThoughtThreadId ? 30_000 : 12_000;
+      const timeoutMs = sourceThoughtThreadId ? 60_000 : 30_000;
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeoutMs);
 
       try {
         const clarifyPreferences = await getUserConversionModelPreferences(clarifyUserId);
-        const clarifyChain = resolveConversionModelRouteChain(type, clarifyPreferences);
-        // Judge on the fastest available model: ambiguity classification is a
-        // cheap task and Groq's LPU answers in well under a second, so the
-        // pre-conversion check stays nearly invisible. Falls back to the
-        // conversion's primary route when Groq isn't configured.
-        const clarifyRoute = hasDedicatedAIProviderConfig("groq")
-          ? { provider: "groq" as const, model: getAIModel("groq") }
-          : clarifyChain.routes[0];
-        const clarifyClient = createOpenAIClient(clarifyRoute.provider);
-        const response = await clarifyClient.chat.completions.create({
-          model: clarifyRoute.model,
+        const clarifyChain = resolveConversionModelRouteChain(
+          type,
+          clarifyPreferences,
+          await getEffectiveFeatureTier(clarifyUserId),
+        );
+        // Ollama-first (main parity), gated and metered: clarify is a cheap 1x
+        // task that used to run unmetered on whatever provider was configured.
+        const clarifyRes = createAIClientForFunction("clarify_questions", {
+          defaultProvider: hasDedicatedAIProviderConfig("ollama") ? "ollama" : clarifyChain.routes[0].provider,
+          defaultModel: hasDedicatedAIProviderConfig("ollama")
+            ? process.env.AI_OLLAMA_CLARIFY_MODEL?.trim() || "gemma4:latest"
+            : clarifyChain.routes[0].model,
+          maxTokens: 300,
+        });
+        const clarifyMinCredits = estimateMinimumConversionCredits({
+          inputChars: clarifyPrompt.length + transcript.length,
+          modelId: clarifyRes.model,
+        });
+        const clarifyLimit = await checkConversionLimit(clarifyUserId, type, clarifyMinCredits);
+        if (!clarifyLimit.allowed) {
+          clearTimeout(timer);
+          if (clarifyLimit.capReached) {
+            return res.status(429).json({
+              error: "spending_cap_reached",
+              message: "You've reached your monthly spending cap. Keep the cap or contact support to change it.",
+              limit: clarifyLimit.cap,
+              balance: clarifyLimit.balance,
+            });
+          }
+          return res.status(429).json({
+            error: "insufficient_tokens",
+            message: "You've used your AI Credits. Add a credit pack in Settings to keep going — bought credits never expire.",
+            balance: clarifyLimit.balance,
+          });
+        }
+        const response = await clarifyRes.client.chat.completions.create({
+          model: clarifyRes.model,
           messages: [
             { role: "system", content: clarifyPrompt },
             { role: "user", content: transcript },
           ],
-          ...getChatCompletionTokenOptions(clarifyRoute.provider, 300),
+          ...clarifyRes.tokenOptions,
         }, { signal: controller.signal });
 
         clearTimeout(timer);
 
         const raw = response.choices[0]?.message?.content?.trim() || "";
+        const clarifyTokensUsed = computeConversionTokenCost({
+          usage: (response as any)?.usage ?? null,
+          inputText: `${clarifyPrompt}\n${transcript}`,
+          outputText: raw,
+          modelId: clarifyRes.model,
+        });
+        await deductConversionTokens(clarifyUserId, clarifyTokensUsed).catch(() => {});
         const jsonMatch = raw.match(/\{[\s\S]*\}/);
         if (jsonMatch) {
           const parsed = JSON.parse(jsonMatch[0]);
@@ -591,6 +650,7 @@ Be concise. When in doubt, prefer NOT asking — converting with reasonable assu
         bibliographyType,
         includeWebSources,
         clarifications,
+        clarifyRan,
         outputFormat,
         timezone,
         language: reqLanguage,
@@ -695,6 +755,7 @@ Be concise. When in doubt, prefer NOT asking — converting with reasonable assu
       let userProfileContext = "";
       let styleContext = "";
       let historyContext = "";
+      let libraryContext = "";
       let skillContext = "";
       let knowledgebaseContext = "";
       let learningsContext = "";
@@ -765,6 +826,23 @@ Be concise. When in doubt, prefer NOT asking — converting with reasonable assu
           if (pastConversions.length > 0) {
             historyContext = `\n\nPREVIOUS "${typeLabel.toUpperCase()}" CONVERSIONS (the user has created these recently — avoid repeating the same content and build on prior work when relevant):\n${pastConversions.map((p) => `- ${p}`).join("\n")}`;
           }
+
+          // Personal-library retrieval (2026-12-02): relevance-scored RAW
+          // transcripts — never previously generated deliverables, so a
+          // re-conversion stays un-influenced by earlier output.
+          const librarySelections = selectRelatedRecordings(
+            typeof transcript === "string" &&
+            !transcript.startsWith("[SERVER-OWNED THOUGHT THREAD SOURCE]")
+              ? transcript
+              : "",
+            allRecordings.map((r) => ({
+              id: r.id,
+              title: r.title,
+              transcript: r.transcript || "",
+              createdAt: r.createdAt,
+            })),
+          );
+          libraryContext = formatLibraryLedger(librarySelections, typeLabel);
         }
       } catch (e) {
         console.warn(`[convert] Failed to load conversion history for ${convUserId}/${type}:`, e);
@@ -828,6 +906,12 @@ Be concise. When in doubt, prefer NOT asking — converting with reasonable assu
       const webSourcesEnabled = typeof includeWebSources === "boolean"
         ? includeWebSources
         : researchFormWebDefault(type);
+      // "Look this up" affordance (2026-12-02): for conversion types outside
+      // the research family the web channel runs ONLY on explicit user opt-in
+      // (includeWebSources === true, surfaced as a picker toggle) — never as a
+      // default. Simple conversion types skip it entirely.
+      const explicitWebOptIn = includeWebSources === true && !isSimpleConversionType;
+      const webChannelRequested = isResearchType ? webSourcesEnabled : explicitWebOptIn;
 
       const formatInstruction = outputFormat === "markdown" && !STRUCTURED_OUTPUT_TYPES.has(type)
         ? `\n\nOUTPUT FORMAT — MARKDOWN: Format your entire response using standard Markdown. Use # for the document title, ## for major section headers, and ### for sub-section headers. Use **bold** for key terms and important points. Use unordered lists (- item) for bullet points and ordered lists (1. item) for sequential steps or ranked items. Use > for blockquotes when highlighting key information. Use \`code\` for inline technical terms or values. Use --- for horizontal rules between major sections when appropriate. Follow standard CommonMark Markdown conventions consistently throughout. Do not mix plain-text heading styles (e.g., UPPERCASE or underlines) with Markdown.`
@@ -851,7 +935,7 @@ Be concise. When in doubt, prefer NOT asking — converting with reasonable assu
 
       const coreSections = GENEROUS_PARSING_PREAMBLE + basePrompt + effectiveSkillContext + formatInstruction + spanishInstruction + researchIntegrityInstruction;
 
-      const trimOrder = ["history", "style", "learnings", "userProfile", "dateContext", "knowledgebase"];
+      const trimOrder = ["history", "library", "style", "learnings", "userProfile", "dateContext", "knowledgebase"];
 
       const sectionMap: Record<string, string> = {
         knowledgebase: knowledgebaseContext,
@@ -860,9 +944,10 @@ Be concise. When in doubt, prefer NOT asking — converting with reasonable assu
         learnings: learningsContext,
         style: effectiveStyleContext,
         history: historyContext,
+        library: libraryContext,
       };
 
-      const assemblyOrder = ["knowledgebase", "dateContext", "userProfile", "learnings", "style", "history"];
+      const assemblyOrder = ["knowledgebase", "dateContext", "userProfile", "learnings", "style", "history", "library"];
 
       let totalTokens = estimateTokens(coreSections + Object.values(sectionMap).join(""));
       const trimmedSections: string[] = [];
@@ -893,11 +978,20 @@ Be concise. When in doubt, prefer NOT asking — converting with reasonable assu
         const clarificationText = clarifications
           .map((c: { question: string; answer: string }) => `Q: ${c.question}\nA: ${c.answer}`)
           .join("\n\n");
-        userContent = `${transcript}\n\n---\nAdditional clarifications provided by the user:\n${clarificationText}`;
+        userContent = `${transcript}\n\n---\nAdditional clarifications provided by the user:\n${clarificationText}\n\n---\nCLARIFICATION STATUS: the pre-print clarifying-questions step already ran and was answered above. Do NOT append a clarifying-questions section to the output — this overrides any "clarifying questions" rule in the instructions. Fold any remaining unknown into the deliverable as an explicitly labeled assumption (e.g. "assumed: ...") instead of asking.`;
+      } else if (clarifyRan !== false) {
+        // 2026-12-01: the writer must not duplicate the pre-print clarify loop's
+        // judgment (see main server/routes.ts for the observed failure).
+        userContent = `${transcript}\n\n---\nCLARIFICATION STATUS: the pre-print clarifying-questions step already ran before this conversion and the questioner decided no question was needed. Do NOT append a clarifying-questions section to the output — this overrides any "clarifying questions" rule in the instructions. Fold any remaining unknown into the deliverable as an explicitly labeled assumption (e.g. "assumed: ...") instead of asking.`;
       }
 
       let webResearchContext = "";
-      if (isResearchType) {
+      // Every ledger this run actually fetched, for the citation post-pass
+      // (server/research-citation-verification.ts).
+      const fetchedLedgerTexts: string[] = [];
+      let webLedgerCollected = false;
+      if (webChannelRequested) {
+        if (isResearchType && knowledgebaseContext) fetchedLedgerTexts.push(knowledgebaseContext);
         try {
           const citationRequest = citationStyle ? `Requested citation style: ${citationStyle}.` : "";
           const bibliographyRequest = bibliographyType ? `Bibliography mode: ${bibliographyType}.` : "";
@@ -943,34 +1037,46 @@ ${transcript.trim().slice(0, 4000)}`,
             console.error("Academic query extraction failed (using fallback):", extractErr);
           }
 
-          try {
+          if (isResearchType) try {
             // Date-window detection: when the user's own request names a
             // publication window ("a review of 2025-2026 evidence"), the
             // ledger is filtered to it (with a documented fallback when the
             // window is too narrow to fill 5 slots) and ranked recency-first.
             const yearWindow = extractYearWindow(transcript);
-            const academicSources = await searchAcademicSourcesMulti(academicQueries, {
+            const academicChannel = await searchAcademicSourcesMultiReported(academicQueries, {
               perProvider: 15,
               ...(yearWindow
                 ? { yearFrom: yearWindow.yearFrom, yearTo: yearWindow.yearTo, recencyFirst: true }
                 : {}),
             });
+            const academicSources = academicChannel.sources;
             const academicLedger = formatLedger(academicSources);
             if (academicLedger) {
               const windowNote = yearWindow
                 ? ` Publication window ${yearWindow.yearFrom}–${yearWindow.yearTo} was REQUESTED and applied where the sources met it; if any cited source falls outside that window, its printed year shows it.`
                 : "";
-              webResearchContext += `\n\n---\nACADEMIC SOURCES (peer-reviewed literature from OpenAlex, Semantic Scholar, ERIC, Crossref, PubMed, CORE, and Springer — the only academic source material available; cite only metadata present here).${windowNote}\n${academicLedger}\n\nFor every source, report only metadata visible above: authors, exact title, publication, date, DOI or canonical URL, source type, peer-review status when verifiable, and the specific claim it supports. Never invent or autocomplete a detail.`;
+              // Degraded-search disclosure (2026-11-30): when the channel retried a
+              // thin ledger or a provider still failed, the writer must not present
+              // the starved ledger as the full literature — the integrity prompt's
+              // provenance note carries the caveat verbatim from this line.
+              const statusNote = academicChannel.degraded
+                ? ` SEARCH STATUS: the academic search was DEGRADED this run${academicChannel.retryPasses ? " after a retry pass" : ""}${academicChannel.failures.length ? `; provider failures: ${academicChannel.failures.join("; ")}` : ""}. The ledger below may be far below the usual breadth; disclose this limitation plainly in the provenance note instead of treating it as complete coverage.`
+                : "";
+              webResearchContext += `\n\n---\nACADEMIC SOURCES (peer-reviewed literature from OpenAlex, Semantic Scholar, ERIC, Crossref, PubMed, CORE, and Springer — the only academic source material available; cite only metadata present here).${windowNote}${statusNote}\n${academicLedger}\n\nFor every source, report only metadata visible above: authors, exact title, publication, date, DOI or canonical URL, source type, peer-review status when verifiable, and the specific claim it supports. Never invent or autocomplete a detail.`;
             }
           } catch (academicErr) {
             console.error("Academic source step failed (non-fatal):", academicErr);
           }
 
-          // ---- Channel 2: WEB (user toggle) — Groq browser_search ----
+          // ---- Channel 2: WEB (user toggle; research-family default, or
+          // explicit "look this up" opt-in for other types) ----
           // Primary sources, public opinion, news, government records — NOT
           // academic literature. Wikipedia/encyclopedias are blocked, and any
           // result that looks like academic literature is rejected.
-          if (webSourcesEnabled) {
+          const webUsageInstruction = isResearchType
+            ? ""
+            : `\nThis is a normal ${typeLabel} conversion rather than a research document: use the web evidence to ground time-sensitive or factual claims, attach the [W#] label at each point of use, and end the output with a short "Sources consulted" list of the [W#] sources you actually used.`;
+          if (webChannelRequested) {
             const researchClient = createOpenAIClient("groq");
             const researchModel = process.env.GROQ_ADVANCED_MODEL?.trim() || "openai/gpt-oss-120b";
             const researchResponse = await researchClient.chat.completions.create({
@@ -990,7 +1096,7 @@ IMPORTANT — SOURCE POLICY:
 - Wikipedia and encyclopedias are NEVER acceptable sources.
 - Every source must be fully citable: authors or publishing organization, exact title, date, publication or site name, and a canonical URL. If a complete citation is impossible, that source cannot be used — omit it.
 
-For every source, assign a stable label such as [W1] and report only metadata visible in the source: authors/organization, exact title, date, publication, URL, source type, and the specific claim it supports. Never invent or autocomplete a detail. Separate direct evidence from interpretation, identify conflicting findings, and disclose important search limitations.
+For every source, assign a stable label such as [W1] and report only metadata visible in the source: authors/organization, exact title, date, publication, URL, source type, and the specific claim it supports. Never invent or autocomplete a detail. Separate direct evidence from interpretation, identify conflicting findings, and disclose important search limitations.${webUsageInstruction}
 
 Requested reference resources:
 ${knowledgebaseContext || "No additional reference list supplied."}
@@ -1024,6 +1130,11 @@ ${transcript}`,
                 ? "\n\nSources found:\n" + sourceUrls.map((u) => `- ${u}`).join("\n")
                 : "";
               webResearchContext += `\n\n---\nWEB EVIDENCE (primary sources and public opinion — cite only metadata and claims present here):\n${researchText}${sourcesText}`;
+              if (researchText) {
+                fetchedLedgerTexts.push(researchText);
+                if (sourceUrls.length > 0) fetchedLedgerTexts.push(sourcesText);
+                webLedgerCollected = true;
+              }
             }
           }
         } catch (researchErr) {
@@ -1033,6 +1144,12 @@ ${transcript}`,
 
       if (webResearchContext) {
         userContent += webResearchContext;
+      }
+      // The library ledger goes in the user message alongside the research
+      // ledgers (it is source material, not persona/style context).
+      if (libraryContext) {
+        userContent += libraryContext;
+        fetchedLedgerTexts.push(libraryContext);
       }
 
       let clientDisconnected = false;
@@ -1097,7 +1214,7 @@ ${transcript}`,
             // Request a usage chunk from providers that support it so the
             // conversion can be priced on actual tokens. Others ignore it and
             // fall back to the text-length estimate below.
-            ...(route.provider === "default" || route.provider === "groq" || route.provider === "deepseek"
+            ...(route.provider === "default" || route.provider === "groq" || route.provider === "deepseek" || route.provider === "ollama"
               ? { stream_options: { include_usage: true } }
               : {}),
           }, { signal: controller.signal });
@@ -1187,6 +1304,26 @@ ${transcript}`,
       }
 
       fullResponse = sanitizeConversionOutput(type, fullResponse);
+
+      // Citation verification post-pass (2026-12-02): mechanically check every
+      // machine-checkable citation token (ledger labels, DOIs, [P#] personal
+      // notes) against what this run actually fetched; fail-open disclosure.
+      if ((isResearchType || webLedgerCollected) && fetchedLedgerTexts.length > 0 && fullResponse.trim()) {
+        try {
+          const knownSources = collectKnownSources(...fetchedLedgerTexts);
+          const verification = verifyCitations(fullResponse, knownSources);
+          const verificationNote = formatCitationCheckNote(verification);
+          if (verificationNote) {
+            console.log(`[convert] Citation check: ${verification.verified.length} verified, ${verification.unresolved.length} unresolved for ${convUserId}/${type}`);
+            fullResponse += verificationNote;
+            if (!clientDisconnected) {
+              res.write(`data: ${JSON.stringify({ content: verificationNote })}\n\n`);
+            }
+          }
+        } catch (verifyErr) {
+          console.warn("[convert] Citation verification failed (non-fatal):", verifyErr);
+        }
+      }
 
       if (type === "github_issue" && fullResponse.trim()) {
         let title = "AI Generated Issue";
@@ -1458,7 +1595,12 @@ ${transcript}`,
         const audioUri = String(req.body.audioUri);
         if (audioUri.startsWith("bucket://")) {
           const bucketKey = audioUri.replace(/^bucket:\/\//, "");
-          const { downloadFile } = await import("./object-storage");
+          const { downloadFile, isBucketKeyOwnedByUser } = await import("./object-storage");
+          // Ownership first: a bucket key is otherwise a handle on any tenant's
+          // audio, and convert-audio would happily read it back.
+          if (!req.userId || !isBucketKeyOwnedByUser(bucketKey, req.userId)) {
+            return res.status(403).json({ error: "Access denied to requested audio." });
+          }
           inputBuffer = await downloadFile(bucketKey);
         } else {
           return res.status(400).json({ error: "Audio must be uploaded or referenced from Proset storage." });

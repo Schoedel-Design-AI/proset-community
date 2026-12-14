@@ -2,7 +2,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-import { decideVerificationExchange } from "../../server/verify-email-link-policy";
+import {
+  decideVerificationExchange,
+  isRecentFirebaseAuth,
+  MAX_RECENT_AUTH_AGE_SECONDS,
+} from "../../server/verify-email-link-policy";
 
 /**
  * `POST /api/auth/verify-email-link` turns an activation link into a session, so
@@ -88,4 +92,49 @@ test("the code reader uses the service account, not a bundled web API key", () =
   // A public web API key in the runtime env was the alternative; we deliberately
   // avoid it (it is not plumbed into Cloud Run and drifts).
   assert.doesNotMatch(source, /AIFORMS_PUBLIC_FIREBASE_API_KEY/);
+});
+
+test("an MFA-enrolled account cannot mint a session token via activation link", () => {
+  assert.deepEqual(
+    decideVerificationExchange({
+      requestType: EXPECTED,
+      hasAccount: true,
+      hasFirebaseIdentity: true,
+      expectedRequestType: EXPECTED,
+      hasMfaEnrolled: true,
+    }),
+    { allow: false, code: "MFA_REQUIRED" },
+  );
+});
+
+test("isRecentFirebaseAuth requires a valid auth_time within 5 minutes", () => {
+  const now = 1_750_000_000;
+  assert.equal(isRecentFirebaseAuth(now, now), true);
+  assert.equal(isRecentFirebaseAuth(now - MAX_RECENT_AUTH_AGE_SECONDS, now), true);
+  assert.equal(isRecentFirebaseAuth(now + 30, now), true); // mild IdP clock skew
+  assert.equal(isRecentFirebaseAuth(now - MAX_RECENT_AUTH_AGE_SECONDS - 1, now), false);
+  assert.equal(isRecentFirebaseAuth(now + 120, now), false); // excessive future timestamp
+  assert.equal(isRecentFirebaseAuth(null, now), false);
+  assert.equal(isRecentFirebaseAuth(undefined, now), false);
+  assert.equal(isRecentFirebaseAuth(0, now), false);
+});
+
+test("verify-email-link enforces server-side single-use claim, rate limiting, and MFA guard", () => {
+  const source = readFileSync("server/auth.ts", "utf8");
+  const route = source.match(/app\.post\("\/api\/auth\/verify-email-link"[\s\S]*?\n  \}\);/);
+  assert.ok(route, "verify-email-link route not found");
+  assert.match(route[0], /verifyEmailLinkLimiter/);
+  assert.match(route[0], /storage\.verifications\.claimOnce/);
+  assert.match(route[0], /createHash\("sha256"\)\.update\(oobCode\)/);
+  assert.match(route[0], /hasMfaEnrolled/);
+  assert.match(route[0], /mfaRequired:\s*true/);
+});
+
+test("change-password requires recent Firebase re-authentication for Firebase sessions", () => {
+  const source = readFileSync("server/auth.ts", "utf8");
+  const route = source.match(/app\.post\("\/api\/auth\/change-password"[\s\S]*?\n  \}\);/);
+  assert.ok(route, "change-password route not found");
+  assert.match(route[0], /req\.authSource === "firebase"/);
+  assert.match(route[0], /isRecentFirebaseAuth\(req\.authTime\)/);
+  assert.match(route[0], /REQUIRES_RECENT_LOGIN/);
 });

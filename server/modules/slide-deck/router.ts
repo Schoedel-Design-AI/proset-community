@@ -12,6 +12,7 @@ import {
   checkConversionLimit,
   computeConversionTokenCost,
   deductConversionTokens,
+  estimateMinimumConversionCredits,
   getEffectiveFeatureTier,
   isConversionTypeAllowed,
   TIER_CONVERSION_TYPES,
@@ -202,11 +203,17 @@ router.post("/slide-deck", requireAuth, async (req: Request, res: Response) => {
       });
     }
 
-    const limitCheck = await checkConversionLimit(userId, "slide_deck");
+    const limitCheck = await checkConversionLimit(
+      userId,
+      "slide_deck",
+      estimateMinimumConversionCredits({ inputChars: String(transcript).length }),
+    );
     if (!limitCheck.allowed) {
       return res.status(429).json({
-        error: "insufficient_tokens",
-        message: "You've used your monthly AI Credits. Upgrade for more credits — they reset each month.",
+        error: limitCheck.capReached ? "spending_cap_reached" : "insufficient_tokens",
+        message: limitCheck.capReached
+          ? "You've reached your monthly spending cap. Keep the cap or contact support to change it."
+          : "You've used your AI Credits. Add a credit pack in Settings to keep going — bought credits never expire.",
         balance: limitCheck.balance,
       });
     }

@@ -74,7 +74,7 @@ test("academic conversions end in the terminal Ollama-lane fallback (never a ret
     assert.equal(chain.bucket, "academic");
     const terminal = chain.routes[chain.routes.length - 1];
     assert.equal(terminal.provider, "ollama");
-    assert.equal(terminal.model, "gemma4:cloud");
+    assert.equal(terminal.model, "gemma4:latest");
     assert.equal(terminal.reason, "terminal_open_default_fallback");
   });
 });
@@ -86,7 +86,7 @@ test("intermediate conversions keep the terminal Ollama-lane fallback on the che
     assert.equal(chain.bucket, "intermediate");
     const terminal = chain.routes[chain.routes.length - 1];
     assert.equal(terminal.provider, "ollama");
-    assert.equal(terminal.model, "gemma4:cloud");
+    assert.equal(terminal.model, "gemma4:latest");
     assert.equal(terminal.reason, "terminal_open_default_fallback");
   });
 });
@@ -104,7 +104,7 @@ test("terminal fallback never lands on another vendor even with every dormant ke
       const terminal = chain.routes[chain.routes.length - 1];
       assert.equal(terminal.provider, "ollama", `${type} terminal fallback must ride ollama`);
       assert.ok(
-        terminal.model === "gemma4:cloud" || terminal.model === "glm-5.3:cloud",
+        terminal.model === "gemma4:latest" || terminal.model === "glm-5.3:latest",
         `${type} terminal must stay on a non-GPT Ollama open lane`,
       );
     }
@@ -136,15 +136,15 @@ test("ollama lane serves the per-class primaries with their exact served strings
     const simple = resolveConversionModelRouteChain("summary");
     assert.equal(simple.routes[0].selectedModelId, "gemma4");
     assert.equal(simple.routes[0].provider, "ollama");
-    assert.equal(simple.routes[0].model, "gemma4:cloud");
+    assert.equal(simple.routes[0].model, "gemma4:latest");
 
     const intermediate = resolveConversionModelRouteChain("email");
     assert.equal(intermediate.routes[0].selectedModelId, "mimo_v2_6_pro");
-    assert.equal(intermediate.routes[0].model, "mimo-v2.6-pro:cloud");
+    assert.equal(intermediate.routes[0].model, "mimo-v2.6-pro:latest");
 
     const academic = resolveConversionModelRouteChain("prompt");
     assert.equal(academic.routes[0].selectedModelId, "kimi_k3");
-    assert.equal(academic.routes[0].model, "kimi-k3:cloud");
+    assert.equal(academic.routes[0].model, "kimi-k3:latest");
   });
 });
 
@@ -156,12 +156,12 @@ test("intermediate chain runs the surveyed top-5 class routes, then the terminal
     assert.deepEqual(
       chain.routes.map(({ provider, model }) => ({ provider, model })),
       [
-        { provider: "ollama", model: "mimo-v2.6-pro:cloud" },
-        { provider: "ollama", model: "gemma4:cloud" },
-        { provider: "ollama", model: "minimax-m3.1-flash:cloud" },
-        { provider: "ollama", model: "mimo-v2.6-flash:cloud" },
-        { provider: "ollama", model: "nemotron-3-super:cloud" },
-        { provider: "ollama", model: "gemma4:cloud" }, // terminal open-lane fallback
+        { provider: "ollama", model: "mimo-v2.6-pro:latest" },
+        { provider: "ollama", model: "gemma4:latest" },
+        { provider: "ollama", model: "minimax-m3.1-flash:latest" },
+        { provider: "ollama", model: "mimo-v2.6-flash:latest" },
+        { provider: "ollama", model: "nemotron-3-super:latest" },
+        { provider: "ollama", model: "gemma4:latest" }, // terminal open-lane fallback
       ],
     );
   });
@@ -175,12 +175,12 @@ test("academic chain keeps the Ollama terminal fallback behind the surveyed top-
     assert.deepEqual(
       chain.routes.map(({ provider, model }) => ({ provider, model })),
       [
-        { provider: "ollama", model: "kimi-k3:cloud" },
-        { provider: "ollama", model: "kimi-k3.1-pro:cloud" },
-        { provider: "ollama", model: "deepseek-v4-pro:cloud" },
-        { provider: "ollama", model: "glm-5.3:cloud" },
-        { provider: "ollama", model: "muse-spark-open:cloud" },
-        { provider: "ollama", model: "gemma4:cloud" }, // terminal open-lane fallback (glm-5.3 rides the academic_research type only)
+        { provider: "ollama", model: "kimi-k3:latest" },
+        { provider: "ollama", model: "kimi-k3.1-pro:latest" },
+        { provider: "ollama", model: "deepseek-v4-pro:latest" },
+        { provider: "ollama", model: "glm-5.3:latest" },
+        { provider: "ollama", model: "muse-spark-open:latest" },
+        { provider: "ollama", model: "gemma4:latest" }, // terminal open-lane fallback (glm-5.3 rides the academic_research type only)
       ],
     );
     assert.deepEqual(
@@ -207,7 +207,7 @@ test("class catalogs match the surveyed top-5 with Beam at its listed Simple spo
     assert.deepEqual(CLASS_MODEL_CATALOG.saint, [
       "gemma4", "mimo_v2_6_pro", "deepseek_v4_pro", "glm_5_3", "kimi_k3",
     ]);
-    assert.equal(resolveConversionModelRouteChain("todo_list").routes[0].model, "gemma4:cloud");
+    assert.equal(resolveConversionModelRouteChain("todo_list").routes[0].model, "gemma4:latest");
   });
 });
 

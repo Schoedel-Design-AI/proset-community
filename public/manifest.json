@@ -1,6 +1,6 @@
 {
-  "name": "Proset",
-  "short_name": "Proset",
+  "name": "Proset Notes",
+  "short_name": "Proset Notes",
   "description": "Record, transcribe, and transform your voice notes with AI",
   "start_url": "/app",
   "display": "standalone",

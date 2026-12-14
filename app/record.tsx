@@ -33,8 +33,12 @@ import { useActiveRecording } from "@/lib/active-recording-context";
 import { featureFlags } from "@/lib/feature-flags";
 import { shouldPromptDiscardOnLeave } from "@/lib/record-navigation";
 import FeedbackIconButton from "@/components/FeedbackIconButton";
+import InterruptedRecordingBanner from "@/components/InterruptedRecordingBanner";
 import ProfileDropdown, { AVATAR_MENU_ANCHOR_GAP } from "@/components/ProfileDropdown";
 import NavigationDrawer from "@/components/NavigationDrawer";
+import RecordScriptSheet from "@/components/RecordScriptSheet";
+import { shouldCloseScriptPanel } from "@/lib/record-script";
+import { useRecordScript } from "@/lib/use-record-script";
 import { useFeedback } from "@/lib/feedback-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
@@ -82,7 +86,7 @@ export default function RecordScreen() {
   const reduceMotion = useReducedMotion();
   const { t, language } = useLanguage();
   const ts = useTextScale();
-  const { feedbackVisible } = useFeedback();
+  const { openFeedback, feedbackVisible } = useFeedback();
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   // Measured bottom edge of the top bar that holds the avatar, in the app
   // shell's coordinate space — the menu is an absolute child of that same
@@ -110,6 +114,14 @@ export default function RecordScreen() {
     clearWebError,
     notifyScreenUnmounted,
   } = recording;
+
+  // Script panel: UI only. The panel reads the session and stops a take
+  // through the same handler the record card's Done button already uses.
+  const { text: scriptText, save: saveScript } = useRecordScript();
+  const [scriptVisible, setScriptVisible] = useState(false);
+  useEffect(() => {
+    if (shouldCloseScriptPanel(state)) setScriptVisible(false);
+  }, [state]);
 
   // Show upgrade hint when recording has ≤60s remaining and user is on free tier
   const remaining = state === "recording" ? maxRecordingSeconds - duration : maxRecordingSeconds;
@@ -420,6 +432,21 @@ export default function RecordScreen() {
             </Pressable>
           </View>
           <View style={styles.topBarActions}>
+            {featureFlags.recordScript && (
+              <Pressable
+                onPress={() => {
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  setScriptVisible(true);
+                }}
+                style={styles.backButton}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel={t("record.script.open")}
+                testID="record-script-open"
+              >
+                <Feather name="file-text" size={22} color={Colors.textSecondary} />
+              </Pressable>
+            )}
             <Pressable
               style={({ pressed }) => [styles.headerAvatar, pressed && { opacity: 0.7 }, state === "processing" && { opacity: 0.5 }]}
               onPress={() => {
@@ -439,6 +466,10 @@ export default function RecordScreen() {
             </Pressable>
           </View>
         </View>
+
+        {/* Interrupted-recovery banner (recording-persistence plan, Task 3):
+            one-shot per detected lost take; lives just below the header. */}
+        <InterruptedRecordingBanner />
 
         <View
           style={[
@@ -664,13 +695,31 @@ export default function RecordScreen() {
         <NavigationDrawer
           visible={drawerVisible}
           onClose={() => setDrawerVisible(false)}
-          isAdmin={false}
+          isAdmin={user?.role === "admin" || user?.role === "super_admin"}
           isLoggedIn={!!user}
-          planLabel=""
-          isPro={false}
-          onFeedback={() => {}}
-          onTypeToConvert={() => setDrawerVisible(false)}
+          planLabel={
+            !user
+              ? (language === "es" ? "Gratis" : "Free")
+              : isFreeTier
+                ? (language === "es" ? "Créditos gratis" : "Free credits")
+                : (language === "es" ? "Créditos de IA" : "AI Credits")
+          }
+          isPro={!isFreeTier}
+          onFeedback={openFeedback}
+          onTypeToConvert={() => {
+            setDrawerVisible(false);
+            handleTypeToConvert();
+          }}
         />
+        {featureFlags.recordScript && (
+          <RecordScriptSheet
+            visible={scriptVisible}
+            text={scriptText}
+            onSave={saveScript}
+            onCollapse={() => setScriptVisible(false)}
+            onDone={handleStopRecording}
+          />
+        )}
       </View>
     </View>
   );

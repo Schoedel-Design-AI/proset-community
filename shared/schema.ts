@@ -35,6 +35,7 @@ export interface User {
   spendingCap?: number | null;
   tokenBalance: number;
   monthlyTokenBalance?: number | null;
+  starterTokenBalance?: number | null;
   purchasedTokenBalance?: number | null;
   tokenAllowanceMonth?: string | null;
   storageAddonGb: number;
@@ -42,14 +43,21 @@ export interface User {
   grantedTier?: string | null;
   grantedTierExpiresAt?: Date | string | null;
   /**
+   * When this account bought any prepaid AI Credit pack, permanently unlocking
+   * the Base feature ladder (15-min takes, 20-min media import, 2 GB cloud,
+   * Cloud Sync, Academic Pack) so spending purchased credits down to 0 never
+   * strips away paid workspace features.
+   */
+  baseLadderUnlockedAt?: Date | string | null;
+  /**
    * When this account bought a pack that carries the Pro feature ladder
-   * (`tokens_900k` / `tokens_2m`). Permanent by design — purchased credits never
-   * expire, so neither do the limits they unlocked.
+   * (`tokens_400k` / `tokens_900k` / `tokens_2m`). Permanent by design —
+   * purchased credits never expire, so neither do the limits they unlocked.
    *
    * Deliberately separate from `grantedTier`: granting the real tier would also
    * raise the monthly allowance to Pro's 200,000, which is a subscription promise
    * and not what a prepaid buyer paid for. Limits come from here; the monthly
-   * 10,000 stays the monthly 10,000.
+   * 2,500 drip stays the monthly 2,500 drip.
    */
   proLadderUnlockedAt?: Date | string | null;
   /**

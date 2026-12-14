@@ -17,9 +17,8 @@ import test from "node:test";
  * tests/plan-price-single-source-contract.test.mjs).
  */
 
-// The six packs, keyed exactly as shared/stripe-catalog.ts TOKEN_PACK_CATALOG.
+// The five packs, keyed exactly as shared/stripe-catalog.ts TOKEN_PACK_CATALOG.
 const PACKS = [
-  { key: "25k", price: "$5", credits: "25,000" },
   { key: "60k", price: "$10", credits: "60,000" },
   { key: "140k", price: "$20", credits: "140,000" },
   { key: "400k", price: "$50", credits: "400,000" },
@@ -76,7 +75,7 @@ function pricingSection(html) {
 const count = (haystack, needle) => haystack.split(needle).length - 1;
 
 for (const path of TEMPLATES) {
-  test(`${path}: pricing section shows all six AI Credit packs`, async () => {
+  test(`${path}: pricing section shows all five AI Credit packs`, async () => {
     const html = await read(path);
     const section = pricingSection(html);
     for (const pack of PACKS) {
@@ -91,10 +90,10 @@ for (const path of TEMPLATES) {
     // no checkout CTAs at all.
     const packCards = count(section, 'class="pricing-card"')
       + count(section, 'class="pricing-card pricing-card-featured"');
-    assert.equal(packCards, 6, "pricing grid must carry exactly six pack cards");
+    assert.equal(packCards, 5, "pricing grid must carry exactly five pack cards");
     assert.equal(
       count(section, 'data-pack="tokens_'),
-      6,
+      5,
       "each pack card must be tagged with its pack id",
     );
   });
@@ -128,13 +127,17 @@ for (const path of TEMPLATES) {
     }
   });
 
-  test(`${path}: free trial line states the monthly 10,000 credit grant`, async () => {
+  test(`${path}: free trial line states the 10,000 starter grant and 2,500 monthly drip`, async () => {
     const html = await read(path);
     // EN default text in markup + ES dict value.
     assert.ok(html.includes("pricing-free-line"), "free trial line key must be present");
     assert.ok(
-      /10,000 free AI Credits|10,000 Créditos de IA gratis/.test(html),
-      "free trial copy must state the 10,000 monthly credits",
+      /10,000 free starter AI Credits|10,000 Créditos de IA de bienvenida/.test(html),
+      "free trial copy must state the 10,000 starter credits",
+    );
+    assert.ok(
+      html.includes("2,500"),
+      "free trial copy must state the 2,500 ongoing monthly drip",
     );
   });
 }

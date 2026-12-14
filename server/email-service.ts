@@ -1,9 +1,10 @@
 import sgMail from "@sendgrid/mail";
 import sgClient from "@sendgrid/client";
+import { createCustomerConversation } from "./freescout-sync";
 
 const SENDGRID_API_KEY = process.env.SENDGRID_API_KEY;
 const FROM_EMAIL = "noreply@proset.ai";
-const FROM_NAME = "Proset";
+const FROM_NAME = "Proset Notes";
 const SUPPORT_EMAIL = "support@proset.ai";
 
 let initialized = false;
@@ -46,7 +47,7 @@ export async function sendFeedbackEmail(opts: {
   if (!ensureInitialized()) return false;
 
   const { category, message, userEmail, userName, userNumber, reportedFrom, accountSurfaces, crossSurface } = opts;
-  const subject = `[Proset Feedback] ${category}`;
+  const subject = `[Proset Notes Feedback] ${category}`;
   const userInfo = [
     userName ? `Name: ${userName}` : null,
     userEmail ? `Email: ${userEmail}` : null,
@@ -63,7 +64,7 @@ export async function sendFeedbackEmail(opts: {
     text: `Category: ${category}\n${userInfo}\n\n${message}`,
     html: `<div style="font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; max-width: 600px; margin: 0 auto; background: #0A1628; border-radius: 12px; overflow: hidden;">
       <div style="padding: 28px 36px 20px; background: linear-gradient(180deg, #132240 0%, #0A1628 100%);">
-        <h2 style="color: #00B4D8; margin: 0; font-size: 22px; font-weight: 700;">Proset</h2>
+        <h2 style="color: #00B4D8; margin: 0; font-size: 22px; font-weight: 700;">Proset Notes</h2>
         <p style="color: #5A7399; margin: 4px 0 0; font-size: 13px;">Support &amp; Feedback</p>
       </div>
       <div style="padding: 0 36px 32px;">
@@ -96,6 +97,21 @@ export async function sendFeedbackEmail(opts: {
   });
 
   console.log(`SendGrid feedback email response: status=${response.statusCode}, to=${SUPPORT_EMAIL}, from=${FROM_EMAIL}, subject=${subject}`);
+
+  // FreeScout attributes conversations by the From header (noreply@proset.ai),
+  // so a mailbox-based support reply would go to our own dead address. Create
+  // the conversation owned by the real submitter instead, fail-open.
+  if (userEmail) {
+    void createCustomerConversation({
+      subject,
+      customerEmail: userEmail,
+      customerName: userName ?? null,
+      bodyHtml: `<div style="font-family: 'Inter', sans-serif;">${escapeHtml(message)}</div>`,
+      bodyText: message,
+    })
+      .then((r) => { if (!r.created) console.log(`[support] FreeScout sync skipped: ${r.reason}`); })
+      .catch((err) => { console.warn("[support] FreeScout conversation sync failed (non-fatal):", err); });
+  }
   return true;
 }
 
@@ -116,10 +132,10 @@ export async function sendFeedbackAcknowledgmentEmail(opts: {
     from: { email: FROM_EMAIL, name: "Barry Schoedel" },
     replyTo: SUPPORT_EMAIL,
     subject: `We received your feedback — ${category}`,
-    text: `${greeting},\n\nThanks for reaching out! We received your ${category.toLowerCase()} feedback:\n\n"${snippet}"\n\nWe'll review it and get back to you as soon as we can. If you need to add anything, contact us at support@proset.ai or use the feedback modal in the app.\n\nBarry Schoedel\nApp Maker\n\n<a href="https://schoedeldesign.ai" style="color: #00B4D8; text-decoration: none;">Schoedel Design AI</a>`,
+    text: `${greeting},\n\nThanks for reaching out! We received your ${category.toLowerCase()} feedback:\n\n"${snippet}"\n\nWe'll review it and get back to you as soon as we can. If you need to add anything, contact us at support@proset.ai or use the feedback modal in the app.\n\nBarry Schoedel\nApp Maker\nSchoedel Design AI — https://schoedeldesign.ai`,
     html: `<div style="font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; max-width: 600px; margin: 0 auto; background: #0A1628; border-radius: 12px; overflow: hidden;">
       <div style="padding: 28px 36px 20px; background: linear-gradient(180deg, #132240 0%, #0A1628 100%);">
-        <h2 style="color: #00B4D8; margin: 0; font-size: 22px; font-weight: 700;">Proset</h2>
+        <h2 style="color: #00B4D8; margin: 0; font-size: 22px; font-weight: 700;">Proset Notes</h2>
         <p style="color: #5A7399; margin: 4px 0 0; font-size: 13px;">We got your message</p>
       </div>
       <div style="padding: 0 36px 32px;">
@@ -156,10 +172,10 @@ export async function sendWelcomeEmail(opts: {
   await sgMail.send({
     to,
     from: { email: FROM_EMAIL, name: "Barry Schoedel" },
-    subject: "Welcome to Proset!",
+    subject: "Welcome to Proset Notes!",
     html: `<div style="font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; max-width: 600px; margin: 0 auto; background: #0A1628; border-radius: 12px; overflow: hidden;">
       <div style="padding: 40px 36px 28px; text-align: center; background: linear-gradient(180deg, #132240 0%, #0A1628 100%);">
-        <h1 style="color: #00B4D8; margin: 0; font-size: 32px; font-weight: 700; letter-spacing: -0.5px;">Proset</h1>
+        <h1 style="color: #00B4D8; margin: 0; font-size: 32px; font-weight: 700; letter-spacing: -0.5px;">Proset Notes</h1>
         <p style="color: #8BA4C4; margin: 4px 0 0; font-size: 13px; font-weight: 400;">AI-Powered Voice Notes</p>
       </div>
       <div style="padding: 0 36px 36px;">
@@ -194,7 +210,7 @@ export async function sendWelcomeEmail(opts: {
           </table>
         </div>
         <div style="margin-top: 28px; padding: 0 4px;">
-          <p style="color: #8BA4C4; font-size: 14px; line-height: 1.6; margin: 0 0 20px;">Have questions or feedback? Just contact us at support@proset.ai or use the feedback modal in the app or use the feedback form in the app — I'd love to hear from you.</p>
+          <p style="color: #8BA4C4; font-size: 14px; line-height: 1.6; margin: 0 0 20px;">Have questions or feedback? Just contact us at support@proset.ai or use the feedback form in the app — I'd love to hear from you.</p>
           ${signatureBlockHtml()}
         </div>
       </div>
@@ -219,11 +235,11 @@ export async function sendOtpEmail(opts: {
   await sgMail.send({
     to,
     from: { email: FROM_EMAIL, name: FROM_NAME },
-    subject: "Proset - Your verification code",
+    subject: "Proset Notes - Your verification code",
     text: `Your verification code is: ${code}\n\nThis code expires in ${expiryMinutes} minutes.\n\nIf you didn't request this code, please ignore this email.`,
     html: `<div style="font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; max-width: 440px; margin: 0 auto; background: #0A1628; border-radius: 12px; overflow: hidden;">
       <div style="padding: 36px 32px 24px; text-align: center; background: linear-gradient(180deg, #132240 0%, #0A1628 100%);">
-        <h2 style="color: #00B4D8; margin: 0; font-size: 24px; font-weight: 700;">Proset</h2>
+        <h2 style="color: #00B4D8; margin: 0; font-size: 24px; font-weight: 700;">Proset Notes</h2>
         <p style="color: #8BA4C4; margin: 4px 0 0; font-size: 12px; font-weight: 400;">AI-Powered Voice Notes</p>
       </div>
       <div style="padding: 0 32px 32px; text-align: center;">
@@ -260,11 +276,11 @@ export async function sendVerificationEmail(opts: {
   await sgMail.send({
     to,
     from: { email: FROM_EMAIL, name: FROM_NAME },
-    subject: "Proset - Verify your email",
-    text: `Hi ${firstName},\n\nPlease verify your email address by clicking the link below:\n\n${verificationUrl}\n\nIf you didn't create an account, you can safely ignore this email.\n\n— Proset`,
+    subject: "Proset Notes - Verify your email",
+    text: `Hi ${firstName},\n\nPlease verify your email address by clicking the link below:\n\n${verificationUrl}\n\nOnce verified, you're ready to go — open the app and start recording:\nhttps://proset.ai\n\nIf you didn't create an account, you can safely ignore this email.\n\n— Proset Notes`,
     html: `<div style="font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; max-width: 440px; margin: 0 auto; background: #0A1628; border-radius: 12px; overflow: hidden;">
       <div style="padding: 36px 32px 24px; text-align: center; background: linear-gradient(180deg, #132240 0%, #0A1628 100%);">
-        <h2 style="color: #00B4D8; margin: 0; font-size: 24px; font-weight: 700;">Proset</h2>
+        <h2 style="color: #00B4D8; margin: 0; font-size: 24px; font-weight: 700;">Proset Notes</h2>
         <p style="color: #8BA4C4; margin: 4px 0 0; font-size: 12px; font-weight: 400;">AI-Powered Voice Notes</p>
       </div>
       <div style="padding: 0 32px 32px; text-align: center;">
@@ -272,6 +288,8 @@ export async function sendVerificationEmail(opts: {
           <p style="color: #F0F4F8; font-size: 16px; margin: 0 0 6px; font-weight: 600;">Hi ${escapeHtml(firstName)},</p>
           <p style="color: #8BA4C4; font-size: 15px; margin: 0 0 24px;">Please verify your email address to activate your account:</p>
           <a href="${escapeHtml(verificationUrl)}" style="display: inline-block; background: #00B4D8; color: #FFFFFF; font-size: 16px; font-weight: 600; text-decoration: none; padding: 14px 32px; border-radius: 10px; margin: 0 0 20px;">Verify Email</a>
+          <p style="margin: 20px 0 0;"><a href="https://proset.ai" style="display: inline-block; background: #132240; color: #EAF4FF; font-size: 15px; font-weight: 600; text-decoration: none; padding: 12px 28px; border-radius: 10px;">Open the app</a></p>
+          <p style="color: #5A7399; font-size: 13px; margin: 10px 0 0;">Once your email is verified, you're ready to start recording.</p>
           <p style="color: #5A7399; font-size: 12px; margin: 12px 0 0;">If you didn't create an account, you can safely ignore this email.</p>
           <p style="color: #5A7399; font-size: 11px; margin: 16px 0 0; word-break: break-all;">Or copy this link: ${escapeHtml(verificationUrl)}</p>
         </div>
@@ -303,11 +321,11 @@ export async function sendPasswordResetEmail(opts: {
   await sgMail.send({
     to,
     from: { email: FROM_EMAIL, name: FROM_NAME },
-    subject: "Proset - Reset your password",
-    text: `Hi ${firstName},\n\nWe received a request to reset your password. Click the link below to set a new one:\n\n${resetUrl}\n\nThis link expires in ${expiryMinutes} minutes.\n\nIf you didn't request this, you can safely ignore this email.\n\n— Proset`,
+    subject: "Proset Notes - Reset your password",
+    text: `Hi ${firstName},\n\nWe received a request to reset your password. Click the link below to set a new one:\n\n${resetUrl}\n\nThis link expires in ${expiryMinutes} minutes.\n\nIf you didn't request this, you can safely ignore this email.\n\n— Proset Notes`,
     html: `<div style="font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; max-width: 440px; margin: 0 auto; background: #0A1628; border-radius: 12px; overflow: hidden;">
       <div style="padding: 36px 32px 24px; text-align: center; background: linear-gradient(180deg, #132240 0%, #0A1628 100%);">
-        <h2 style="color: #00B4D8; margin: 0; font-size: 24px; font-weight: 700;">Proset</h2>
+        <h2 style="color: #00B4D8; margin: 0; font-size: 24px; font-weight: 700;">Proset Notes</h2>
         <p style="color: #8BA4C4; margin: 4px 0 0; font-size: 12px; font-weight: 400;">AI-Powered Voice Notes</p>
       </div>
       <div style="padding: 0 32px 32px; text-align: center;">
@@ -387,11 +405,11 @@ export async function sendSupportTicketEmail(opts: {
     to: "support@proset.ai",
     from: { email: FROM_EMAIL, name: FROM_NAME },
     replyTo: email,
-    subject: `[Proset Support] ${category}: ${subject}`,
+    subject: `[Proset Notes Support] ${category}: ${subject}`,
     text: `New support ticket from ${name} (${email})\n\nCategory: ${category}\nSubject: ${subject}\n\n${message}\n\n— Submitted via proset.ai/support`,
     html: `<div style="font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;max-width:540px;margin:0 auto;background:#0A1628;border-radius:12px;overflow:hidden">
       <div style="padding:36px 32px 24px;text-align:center;background:linear-gradient(180deg,#132240 0%,#0A1628 100%)">
-        <h2 style="color:#00B4D8;margin:0;font-size:24px;font-weight:700">Proset Support</h2>
+        <h2 style="color:#00B4D8;margin:0;font-size:24px;font-weight:700">Proset Notes Support</h2>
         <p style="color:#8BA4C4;margin:4px 0 0;font-size:12px;font-weight:400">New Ticket</p>
       </div>
       <div style="padding:0 32px 32px">
@@ -413,6 +431,17 @@ export async function sendSupportTicketEmail(opts: {
   });
 
   console.log(`SendGrid support ticket response: status=OK, to=${SUPPORT_EMAIL}, from=${email}, subject=${subject}`);
+
+  // Same FreeScout customer-attribution fix as feedback tickets (see above).
+  void createCustomerConversation({
+    subject: `[Proset Notes Support] ${category}: ${subject}`,
+    customerEmail: email,
+    customerName: name ?? null,
+    bodyHtml: `<div style="font-family: 'Inter', sans-serif;">${escapeHtml(message)}</div>`,
+    bodyText: message,
+  })
+    .then((r) => { if (!r.created) console.log(`[support] FreeScout sync skipped: ${r.reason}`); })
+    .catch((err) => { console.warn("[support] FreeScout conversation sync failed (non-fatal):", err); });
   return true;
 }
 
@@ -438,7 +467,7 @@ export async function sendSupportAcknowledgmentEmail(opts: {
       text: `Hi ${firstName},\n\nThanks for reaching out! We received your support request and will review it shortly.\n\nCategory: ${category}\nSubject: ${subject}\n\n"${snippet}"\n\nWe typically respond within 24 hours. If you need immediate help, reply to this email or reach us at support@proset.ai.\n\nBarry Schoedel\nApp Maker\nSchoedel Design AI`,
       html: `<div style="font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;max-width:540px;margin:0 auto;background:#0A1628;border-radius:12px;overflow:hidden">
       <div style="padding:36px 32px 24px;text-align:center;background:linear-gradient(180deg,#132240 0%,#0A1628 100%)">
-        <h2 style="color:#00B4D8;margin:0;font-size:24px;font-weight:700">Proset</h2>
+        <h2 style="color:#00B4D8;margin:0;font-size:24px;font-weight:700">Proset Notes</h2>
         <p style="color:#8BA4C4;margin:4px 0 0;font-size:12px;font-weight:400">We got your message</p>
       </div>
       <div style="padding:0 32px 32px">

@@ -81,8 +81,8 @@ test("the avatar menu routes to subscription at the top level", async () => {
   assert.match(dropdown, /testID="dropdown-subscription"/, "the avatar menu needs a subscription entry");
   assert.match(
     dropdown,
-    /onPress=\{\(\) => navigate\("\/choose-plan"\)\}/,
-    "the avatar menu entry must route to the plans page",
+    /onPress=\{\(\) => navigate\("\/settings\/account\?tab=subscription"\)\}/,
+    "the avatar menu entry must route to the live billing panel (Barry, 2026-11-26: 988c87b retired the choose-plan page)",
   );
   // Tri-state: an unknown tier must not tell a paying customer to subscribe.
   assert.match(

@@ -226,6 +226,8 @@ async function mutateTokenBalance(userId: string, delta: number): Promise<number
 
 export interface TranscriptionLimitResult {
   allowed: boolean;
+  capReached?: boolean;
+  cap?: number;
   cost: number;
   balance: number;
   monthlyAllowance: number;
@@ -239,12 +241,37 @@ export interface TranscriptionLimitResult {
  * TRANSCRIPTION_TOKENS_PER_SECOND), so transcription is blocked before it
  * starts when the running balance cannot cover the cost.
  */
+import { enforceSpendingCap } from "./spending-cap";
+
 export async function checkTranscriptionLimit(
   userId: string,
   durationSeconds: number,
 ): Promise<TranscriptionLimitResult> {
   const cost = transcriptionTokenCost(durationSeconds);
   const tb = await getUserTokenBalance(userId);
+  // Spend-cap parity with main (audit G1). CE ships no billing UI, but a
+  // self-hosted operator can set `spendingCap` directly on their account
+  // document; unset/≤0 means no cap.
+  // CE single ledger: balance covers the monthly grant, so spent = grant - balance.
+  const monthSpent = Math.max(0, tb.monthlyAllowance - tb.balance);
+  const capDecision = enforceSpendingCap(
+    (await storage.users.get(userId))?.spendingCap ?? null,
+    monthSpent,
+    cost,
+  );
+  if (!capDecision.allowed) {
+    return {
+      allowed: false,
+      capReached: true,
+      cap: capDecision.cap,
+      cost,
+      balance: tb.balance,
+      monthlyAllowance: tb.monthlyAllowance,
+      tier: tb.tier,
+      displayTier: tb.displayTier,
+      proAccessEnabled: tb.tier === "pro",
+    };
+  }
   return {
     allowed: tb.balance >= cost,
     cost,
@@ -276,25 +303,78 @@ export interface ConversionLimitResult {
   displayTier?: DisplayTier;
   proAccessEnabled?: boolean;
   friendsAdvancedConversion?: boolean;
-  spendingCapReached?: boolean;
+  capReached?: boolean;
+  cap?: number;
   unitCostCents?: number;
   costSoFarCents?: number;
 }
 
 /**
- * SOFT conversion gate. The cost is unknown up front, so a conversion is
- * allowed whenever the balance is > 0. After it completes, the actual token
- * cost is deducted (see deductConversionTokens) and the balance may go
- * negative — the single grace conversion. Once balance <= 0, further
- * conversions are blocked so debt never exceeds one conversion.
+ * Estimate the minimum AI Credits required to run a conversion based on the
+ * input character length (~4 chars/token) and the resolved model's credit
+ * multiplier. Used by the pre-flight gate so an account with 1 credit left
+ * cannot launch a 50,000-token 24x model conversion and clamp to zero.
+ *
+ * Ported verbatim from main: the CE meters conversions from the same single
+ * ledger, so the anti-abuse floor has to mean the same thing here.
+ */
+export function estimateMinimumConversionCredits(opts: {
+  inputChars: number;
+  modelId?: string | null;
+}): number {
+  const chars = Number.isFinite(opts.inputChars) ? Math.max(0, opts.inputChars) : 0;
+  if (chars <= 0) return 1;
+  const estInputTokens = Math.max(1, Math.ceil(chars / 4));
+  const providedId = typeof opts.modelId === "string" ? opts.modelId.trim() : "";
+  const multiplier = providedId ? getModelCreditMultiplier(providedId) : 1.0;
+  return Math.max(1, Math.ceil(estInputTokens * multiplier));
+}
+
+/**
+ * Conversion credit gate. When `minRequiredCredits` is provided, the balance
+ * must cover at least that pre-flight floor (prevents 1-credit abuse on large
+ * inputs or expensive models); otherwise a single credit suffices.
+ *
+ * Historical note: this gate used to be purely soft — `balance > 0` regardless
+ * of size, with the overage absorbed by one grace conversion. The floor makes
+ * the CE and hosted gates agree, which is what the shipped client and the
+ * shipped token-usage test both assume. There is no super-admin bypass here:
+ * the CE has no such role.
  */
 export async function checkConversionLimit(
   userId: string,
   conversionType?: string,
+  minRequiredCredits?: number,
 ): Promise<ConversionLimitResult> {
+  const required =
+    typeof minRequiredCredits === "number" && Number.isFinite(minRequiredCredits) && minRequiredCredits > 0
+      ? Math.ceil(minRequiredCredits)
+      : 1;
   const tb = await getUserTokenBalance(userId);
+  // Spend-cap parity with main: stops the NEXT conversion at the cap.
+  // CE single ledger: balance covers the monthly grant, so spent = grant - balance.
+  const monthSpent = Math.max(0, tb.monthlyAllowance - tb.balance);
+  const capDecision = enforceSpendingCap(
+    (await storage.users.get(userId))?.spendingCap ?? null,
+    monthSpent,
+    typeof minRequiredCredits === "number" && Number.isFinite(minRequiredCredits) && minRequiredCredits > 0
+      ? required
+      : 0,
+  );
+  if (!capDecision.allowed) {
+    return {
+      allowed: false,
+      capReached: true,
+      cap: capDecision.cap,
+      balance: tb.balance,
+      monthlyAllowance: tb.monthlyAllowance,
+      tier: tb.tier,
+      displayTier: tb.displayTier,
+      proAccessEnabled: tb.tier === "pro",
+    };
+  }
   return {
-    allowed: tb.balance > 0,
+    allowed: tb.balance >= required,
     balance: tb.balance,
     monthlyAllowance: tb.monthlyAllowance,
     tier: tb.tier,
@@ -380,6 +460,30 @@ export async function getUserUsageSummary(userId: string): Promise<UserUsageSumm
     proAccessEnabled: tier === "pro",
     spendingCap: null,
   };
+}
+
+/**
+ * Ledger-safe admin credit grant/revoke (parity with main, audit G3).
+ * Positive credits land in the persisting purchased bucket; negative debits
+ * clamp at zero. The CE has no billing UI, so only self-hosted operators
+ * (direct DB writes or a future tool) would ever produce these mutations.
+ */
+export async function creditLedgerTokens(
+  userId: string,
+  credits: number,
+): Promise<{ purchased: number; total: number }> {
+  if (!Number.isInteger(credits) || credits === 0) {
+    throw new Error("credits must be a non-zero integer");
+  }
+  // CE has no super-admin concept (self-hosted: every account is the owner's).
+  const tier = await getUserTierFast(userId);
+  const buckets = await storage.tokenBalances.mutate(userId, {
+    monthKey: getMonthKey(),
+    monthlyAllowance: TIER_TOKEN_ALLOWANCES[tier],
+    ...(credits > 0 ? { credit: credits } : { debit: Math.abs(credits) }),
+  });
+  if (!buckets) throw new Error("Token balance user was not found.");
+  return { purchased: buckets.purchased, total: buckets.total };
 }
 
 export async function getMaxFileImportSize(userId: string): Promise<number> {

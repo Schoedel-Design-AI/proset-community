@@ -59,8 +59,8 @@ function requestNotificationPermissionWithExplanation(): Promise<boolean> {
       ? "¿Mantener la grabación en segundo plano?"
       : "Keep recording in the background?";
     const message = isSpanish
-      ? "Proset usa una notificación para mantener tu grabación activa cuando cambias de app o bloqueas la pantalla. Sin ella, la grabación se detiene al salir de la app.\n\nPuedes cambiar esto en cualquier momento en Configuración."
-      : "Proset uses a notification to keep your recording alive when you switch apps or lock your screen. Without it, recording stops if you leave the app.\n\nYou can change this anytime in Settings.";
+      ? "Proset Notes usa una notificación para mantener tu grabación activa cuando cambias de app o bloqueas la pantalla. Sin ella, la grabación se detiene al salir de la app.\n\nPuedes cambiar esto en cualquier momento en Configuración."
+      : "Proset Notes uses a notification to keep your recording alive when you switch apps or lock your screen. Without it, recording stops if you leave the app.\n\nYou can change this anytime in Settings.";
     const cancelText = isSpanish ? "Ahora no" : "Not now";
     const okText = isSpanish ? "Activar" : "Enable";
     Alert.alert(
@@ -113,23 +113,37 @@ async function ensureNotificationPermission(): Promise<void> {
   }
 }
 
+let serviceSessionToken = 0;
+let isServiceStarted = false;
+
 export const recordingForegroundService = {
   /** `true` only on Android when the native module has been linked. */
   isSupported: native != null,
 
   async start(copy: RecordingNotificationCopy): Promise<void> {
     if (!native) return;
+    const token = ++serviceSessionToken;
+    isServiceStarted = false;
     await ensureNotificationPermission();
+    // If stop() or a newer start() ran while the pre-permission dialog was open,
+    // do not start a stale foreground service for an ended recording.
+    if (token !== serviceSessionToken) return;
     await safe(() => Promise.resolve(native.start(copy.title, copy.body)));
+    if (token === serviceSessionToken) {
+      isServiceStarted = true;
+    }
   },
 
   async update(copy: RecordingNotificationCopy): Promise<void> {
-    if (!native) return;
+    if (!native || !isServiceStarted) return;
     await safe(() => Promise.resolve(native.update(copy.title, copy.body)));
   },
 
   async stop(): Promise<void> {
-    if (!native) return;
+    serviceSessionToken += 1;
+    const wasStarted = isServiceStarted;
+    isServiceStarted = false;
+    if (!native || !wasStarted) return;
     await safe(() => Promise.resolve(native.stop()));
   },
 };

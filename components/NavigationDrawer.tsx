@@ -239,7 +239,7 @@ export default function NavigationDrawer({
       >
         <View style={styles.drawerHeader}>
           <Text style={[styles.drawerTitle, { fontSize: sf(22, ts) }]}>
-            Proset
+            Proset Notes
           </Text>
           <View style={[styles.planBadge, isPro && styles.planBadgePro]}>
             <Text style={[styles.planBadgeText, { fontSize: ts.sm }, isPro && styles.planBadgeTextPro]}>

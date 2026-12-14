@@ -3,8 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title data-i18n="head-title">Support — Proset</title>
-    <meta name="description" content="Get help with Proset. Submit a support ticket and we'll respond promptly." />
+    <title data-i18n="head-title">Support — Proset Notes</title>
+    <meta name="description" content="Get help with Proset Notes. Submit a support ticket and we'll respond promptly." />
     <meta name="theme-color" content="#0A1628" />
     <meta name="robots" content="noindex" />
     <link rel="stylesheet" href="/landing-page.css?v=17" />
@@ -17,9 +17,9 @@
     <nav class="w-full border-b border-brand-border bg-brand-surface/80 backdrop-blur-md sticky top-0 z-50">
         <div class="max-w-6xl mx-auto px-6 py-4 flex justify-between items-center">
             <a href="/" class="flex items-center gap-2">
-                <img src="/proset-logo.png" alt="Proset Logo" width="40" height="40"
+                <img src="/proset-logo.png" alt="Proset Notes Logo" width="40" height="40"
                     class="h-10 w-10 rounded-xl object-cover border border-brand-border/50 shadow-sm" />
-                <span class="text-xl font-bold tracking-tight">Proset</span>
+                <span class="text-xl font-bold tracking-tight">Proset Notes</span>
             </a>
             <div class="flex items-center gap-4">
                 <div class="lang-switcher">
@@ -36,7 +36,7 @@
         <div class="w-full max-w-xl support-form-container">
             <!-- Logo + Header -->
             <div class="text-center mb-10">
-                <img src="/proset-logo.png" alt="Proset Logo" width="64" height="64"
+                <img src="/proset-logo.png" alt="Proset Notes Logo" width="64" height="64"
                     class="mx-auto mb-6 h-16 w-16 rounded-2xl object-cover border border-brand-border/50 shadow-lg" />
                 <h1 class="text-3xl md:text-4xl font-bold tracking-tight text-white" data-i18n="form-heading">Get Support</h1>
             </div>
@@ -114,8 +114,8 @@
     var lang = (navigator.language || "en").startsWith("es") ? "es" : "en";
     var translations = {
         en: {
-            "head-title": "Support \u2014 Proset",
-            "nav-home": "\u2190 Proset",
+            "head-title": "Support \u2014 Proset Notes",
+            "nav-home": "\u2190 Proset Notes",
             "nav-lang": "ES",
             "form-heading": "Get Support",
             "field-name": "Your Name",
@@ -141,8 +141,8 @@
             "msg-sending": "Sending..."
         },
         es: {
-            "head-title": "Soporte \u2014 Proset",
-            "nav-home": "\u2190 Proset",
+            "head-title": "Soporte \u2014 Proset Notes",
+            "nav-home": "\u2190 Proset Notes",
             "nav-lang": "EN",
             "form-heading": "Obtener Soporte",
             "field-name": "Su Nombre",
@@ -178,6 +178,10 @@
             else if (el.tagName === "INPUT" || el.tagName === "TEXTAREA") { el.placeholder = t("placeholder-" + key.split("-").slice(1).join("-")) || el.placeholder; }
             else if (el.tagName === "OPTION") { el.textContent = t(key); }
             else { el.innerHTML = t(key); }
+        });
+        document.querySelectorAll("[data-i18n-placeholder]").forEach(function(el) {
+            var key = el.getAttribute("data-i18n-placeholder");
+            if (key) { el.placeholder = t(key); }
         });
         // Update language buttons
         var enBtn = document.getElementById("lang-btn-en");
@@ -238,9 +242,15 @@
             } else {
                 var data = await res.json().catch(function() { return {}; });
                 showMsg(data.error ? data.error : "msg-error", "error");
+                if (window.turnstile && typeof window.turnstile.reset === "function") {
+                    window.turnstile.reset();
+                }
             }
         } catch (err) {
             showMsg("msg-error", "error");
+            if (window.turnstile && typeof window.turnstile.reset === "function") {
+                window.turnstile.reset();
+            }
         }
 
         submitBtn.disabled = false;

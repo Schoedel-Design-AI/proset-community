@@ -49,13 +49,18 @@ test("academic provider set covers all seven providers with their peer-review ga
 
 test("all seven providers run in parallel with per-provider failure isolation", async () => {
   const src = await read(SRC);
-  assert.match(src, /openAlexSearch\(query, perProvider\)/);
-  assert.match(src, /semanticScholarSearch\(query, perProvider\)/);
-  assert.match(src, /ericSearch\(query, perProvider\)/);
-  assert.match(src, /crossrefSearch\(query, perProvider\)/);
-  assert.match(src, /pubMedSearch\(query, perProvider\)/);
-  assert.match(src, /coreSearch\(query, perProvider\)/);
-  assert.match(src, /Promise\.allSettled\(\[\s*\n\s*openAlexSearch/, "providers must run under allSettled, not a throw-on-first chain");
+  // The runner is a named provider registry (2026-11-30 telemetry rework):
+  // every provider's search function must be wired into ACADEMIC_PROVIDERS so
+  // the batch, the per-provider counts, and the failure names stay in lockstep.
+  const fns = ["openAlexSearch", "semanticScholarSearch", "ericSearch", "crossrefSearch", "pubMedSearch", "springerSearch", "coreSearch"];
+  for (const fn of fns) {
+    assert.match(
+      src,
+      new RegExp(`name: "[a-z]+", search: \\(q: string, n: number\\) => ${fn}\\(q, n\\)`),
+      `${fn} must be wired into the ACADEMIC_PROVIDERS runner`,
+    );
+  }
+  assert.match(src, /Promise\.allSettled\(\s*\n\s*ACADEMIC_PROVIDERS\.map/, "providers must run under allSettled, not a throw-on-first chain");
   // The cap must be provider-diverse: straight citation-ranked slices bury
   // zero-citation providers (ERIC/PubMed/CORE) — verified live 2026-11-24.
   assert.match(src, /capProviderDiverse\(merged, 20, \{ recencyFirst: options\.recencyFirst \}\)/);
@@ -104,8 +109,9 @@ test("Springer Nature ships keyed-dormant with a journal-article peer-review gat
   // ConferencePaper dropped.
   assert.match(src, /publicationType !== "Journal"/);
   assert.match(src, /ConferencePaper/, "conference-proceedings genre must be dropped");
-  // The seven-provider channel lists springer in the allSettled runner.
-  assert.match(src, /springerSearch\(query, perProvider\)/, "provider must be wired into searchAcademicSources");
+  // The seven-provider channel lists springer in the allSettled runner
+  // (now the ACADEMIC_PROVIDERS registry — see the wiring test above).
+  assert.match(src, /search: \(q: string, n: number\) => springerSearch\(q, n\)/, "provider must be wired into the ACADEMIC_PROVIDERS runner");
   // Licensing note: Basic tier is fine for Proset (any email, no CORE-style
   // product licence conversation) — but the Premium TDM tier is NOT wired
   // unless Springer grants it; pin that boundary.

@@ -112,7 +112,6 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
           </View>
         </View>
         <Text style={authLoadingStyles.brandName}>Proset</Text>
-        <Text style={authLoadingStyles.brandTagline}>Voice to everything</Text>
         <ActivityIndicator size="small" color={Colors.primary} style={authLoadingStyles.spinner} />
       </View>
     );

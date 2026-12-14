@@ -1,8 +1,9 @@
 import express, { type Request, type Response } from "express";
 import multer from "multer";
-import { rateLimit } from "express-rate-limit";
+import { ipKeyGenerator, rateLimit } from "express-rate-limit";
 import { randomUUID } from "node:crypto";
 import { requireAuth } from "../../auth";
+import { forwardedClientIp } from "../../rate-limits";
 import { storage } from "../../storage";
 import { apiKeyAuth, generateApiKey } from "./api-keys";
 import { runCoreConversion } from "./conversion";
@@ -30,8 +31,10 @@ const aiRateLimiter = rateLimit({
   standardHeaders: "draft-7",
   legacyHeaders: false,
   message: { error: "Too many AI requests. Please wait a moment before trying again." },
-  keyGenerator: (req) => req.userId || req.socket.remoteAddress || "unknown",
-  skip: (req) => req.hostname === "localhost" || req.hostname === "127.0.0.1" || process.env.DISABLE_RATE_LIMIT === "true",
+  keyGenerator: (req) => req.userId || ipKeyGenerator(forwardedClientIp(req)),
+  skip: (req) =>
+    process.env.DISABLE_RATE_LIMIT === "true" ||
+    (process.env.NODE_ENV !== "production" && (req.hostname === "localhost" || req.hostname === "127.0.0.1")),
 });
 
 /**

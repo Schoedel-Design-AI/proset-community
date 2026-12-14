@@ -31,7 +31,10 @@ export type AuthUser = {
   email: string;
   emailVerified?: boolean;
   forcePasswordChange?: boolean;
-  role?: "user" | "admin";
+  // The CE never assigns a super-admin role (no such surface here), but the
+  // union admits it so shipped screens that compare `user.role` against the
+  // hosted role set still typecheck. Nothing in the CE can produce this value.
+  role?: "user" | "admin" | "super_admin";
   twoFactorEnabled?: boolean;
   mfaRequired?: boolean;
   passwordExpiryDays?: number | null;
@@ -55,7 +58,7 @@ export type AuthContextType = {
   requestMagicLink: (email: string) => Promise<void>;
   completeMagicLink: (token: string) => Promise<any>;
   register: (firstName: string, email: string, password: string, turnstileToken?: string) => Promise<RegisterResult>;
-  logout: () => Promise<void>;
+  logout: (notice?: string) => Promise<void>;
   refreshUser: () => Promise<any>;
   // Community Edition has no hosted Firebase identity provider: activation
   // links verify the address locally (see app/verify-email.tsx), and this always
@@ -840,8 +843,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser((prev) => prev ? { ...prev, avatarId: data.avatarId } : null);
   };
 
+  // Server-side password policy check before the credential is changed. The CE
+  // exposes /api/auth/validate-password (same policy module the hosted build
+  // uses); running it FIRST means a rejected password never reaches Firebase,
+  // where the change would otherwise be recorded locally but refused here.
+  const validateServerPasswordChoice = async (newPassword: string, email?: string) => {
+    const res = await apiFetch("/api/auth/validate-password", {
+      method: "POST",
+      body: JSON.stringify(email ? { password: newPassword, email } : { password: newPassword }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const rawMessage = typeof data?.error === "string" ? data.error : undefined;
+      const rawCode = typeof data?.code === "string" ? data.code : "";
+      const mapped = mapAuthError(rawMessage || "Invalid password", rawCode, getCurrentLanguage());
+      throw new AuthError(mapped.message, mapped.code);
+    }
+    return data;
+  };
+
   const changePassword = async (currentPassword: string, newPassword: string) => {
     if (isFirebaseClientConfigured()) {
+      await validateServerPasswordChoice(newPassword);
       await reauthenticateFirebasePassword(currentPassword);
       await updateFirebasePassword(newPassword);
       const token = await getFirebaseIdToken(true);
@@ -860,7 +883,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const logout = async () => {
+  const logout = async (notice?: string) => {
     try {
       await apiFetch("/api/auth/sign-out", {
         method: "POST",
@@ -880,6 +903,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (draftKeys.length > 0) await AsyncStorage.removeMany(draftKeys);
     } catch {}
     setUser(null);
+    // Deliberate sign-outs can carry their own login-screen notice (e.g. "MFA
+    // enrollment finished"); the expired-session wording stays reserved for
+    // sessions that actually timed out.
+    if (notice) setSessionExpiredMsg(notice);
   };
 
   const deleteAccount = async (password: string) => {

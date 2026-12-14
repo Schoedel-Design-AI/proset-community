@@ -17,7 +17,7 @@ export default function PrivacyScreen() {
   // fetcher read it without running JS).
   useEffect(() => {
     if (Platform.OS === "web" && typeof document !== "undefined") {
-      document.title = `${t("privacy.title")} | Proset`;
+      document.title = `${t("privacy.title")} | Proset Notes`;
     }
   }, [t]);
 
@@ -78,6 +78,13 @@ export default function PrivacyScreen() {
           <Text style={styles.sectionTitle}>{t("privacy.discordTitle")}</Text>
           <Text style={styles.paragraph}>
             {t("privacy.discordBody")}
+          </Text>
+        </View>
+
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>{t("privacy.googleTitle")}</Text>
+          <Text style={styles.paragraph}>
+            {t("privacy.googleBody")}
           </Text>
         </View>
 

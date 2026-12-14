@@ -19,6 +19,7 @@ import {
   checkConversionLimit,
   computeConversionTokenCost,
   deductConversionTokens,
+  estimateMinimumConversionCredits,
   getEffectiveFeatureTier,
   isConversionTypeAllowed,
 } from "../../usage-service";
@@ -88,9 +89,17 @@ export async function runCoreConversion(
   // Token gate — allowed while prepaid credit remains. The actual model usage
   // is deducted after completion and clamps at zero, so no automatic monetary
   // overage or token debt is created.
-  const limitCheck = await checkConversionLimit(userId, type);
+  const limitCheck = await checkConversionLimit(
+    userId,
+    type,
+    estimateMinimumConversionCredits({ inputChars: transcript.length }),
+  );
   if (!limitCheck.allowed) {
-    throw httpError(429, "insufficient_tokens", "You've used your AI Credits. Upgrade for more credits — they reset each month.");
+    throw httpError(
+      429,
+      limitCheck.capReached ? "spending_cap_reached" : "insufficient_tokens",
+      "You've used your AI Credits. Add a credit pack in Settings to keep going — bought credits never expire.",
+    );
   }
 
   const typeCheck = await isConversionTypeAllowed(userId, type);

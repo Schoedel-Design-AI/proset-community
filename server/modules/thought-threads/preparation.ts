@@ -20,6 +20,12 @@ import {
 import type { ConversionModelRoute } from "../../conversion-model-routing";
 import { storage } from "../../storage";
 import {
+  checkConversionLimit,
+  computeConversionTokenCost,
+  deductConversionTokens,
+  estimateMinimumConversionCredits,
+} from "../../usage-service";
+import {
   buildRunChunks,
   failThoughtThreadRun,
   loadRunSourceSnapshot,
@@ -76,7 +82,22 @@ async function extractEvidenceLedger(
   label: string,
   text: string,
   routes: ConversionModelRoute[],
+  userId: string,
+  conversionType: string,
 ): Promise<string> {
+  const primaryModelId = routes[0]?.selectedModelId ?? routes[0]?.model ?? null;
+  const minCredits = estimateMinimumConversionCredits({
+    inputChars: label.length + text.length,
+    modelId: primaryModelId,
+  });
+  const limitCheck = await checkConversionLimit(userId, conversionType, minCredits);
+  if (!limitCheck.allowed) {
+    throw Object.assign(
+      new Error("You've used your AI Credits. Add a credit pack in Settings to keep going — bought credits never expire."),
+      { code: limitCheck.capReached ? "spending_cap_reached" : "insufficient_tokens", status: 429 },
+    );
+  }
+
   let lastError: unknown;
   for (const route of routes) {
     try {
@@ -87,49 +108,68 @@ async function extractEvidenceLedger(
         4_096,
         Math.max(1_200, Math.ceil(estimateThoughtThreadTokens(text) * 0.75)),
       );
+      const extractSystemPrompt = [
+        "Create a faithful evidence ledger for one immutable source segment in a longer Thought Thread.",
+        "Preserve every source label, name, date, number, decision, task, correction, uncertainty, conflict, example, and qualification.",
+        "Do not resolve conflicts, add facts, improve the speaker's position, or write the final deliverable.",
+        "Use dense atomic bullets and retain the original source labels on every bullet.",
+      ].join(" ");
+      const extractUserPrompt = `${label}\n\n${text}`;
       const response = await client.chat.completions.create({
         model: route.model,
         messages: [
           {
             role: "system",
-            content: [
-              "Create a faithful evidence ledger for one immutable source segment in a longer Thought Thread.",
-              "Preserve every source label, name, date, number, decision, task, correction, uncertainty, conflict, example, and qualification.",
-              "Do not resolve conflicts, add facts, improve the speaker's position, or write the final deliverable.",
-              "Use dense atomic bullets and retain the original source labels on every bullet.",
-            ].join(" "),
+            content: extractSystemPrompt,
           },
-          { role: "user", content: `${label}\n\n${text}` },
+          { role: "user", content: extractUserPrompt },
         ],
         ...getChatCompletionTokenOptions(route.provider, outputBudget),
       });
       const content = response.choices[0]?.message?.content?.trim();
       if (!content) throw new Error("The evidence extraction returned no content.");
+      const extractCost = computeConversionTokenCost({
+        usage: (response as any)?.usage ?? null,
+        inputText: `${extractSystemPrompt}\n${extractUserPrompt}`,
+        outputText: content,
+        modelId: route.selectedModelId ?? route.model,
+      });
+      await deductConversionTokens(userId, extractCost).catch(() => {});
+
       const auditRes = createAIClientForFunction("thought_thread_audit", {
         defaultProvider: route.provider,
         defaultModel: route.model,
       });
       const auditClient = (route.customApiKey || route.customBaseUrl) ? client : auditRes.client;
       const auditModel = (route.customApiKey || route.customBaseUrl) ? route.model : auditRes.model;
+      const auditSystemPrompt = [
+        "Audit the evidence ledger against the immutable original segment.",
+        "Return [COMPLETE] only when every material statement and qualification is represented.",
+        "Otherwise return only missing evidence as atomic bullets retaining the original source labels.",
+      ].join(" ");
+      const auditUserPrompt = `${label}\n\nORIGINAL SOURCE:\n${text}\n\nDRAFT LEDGER:\n${content}`;
       const audit = await auditClient.chat.completions.create({
         model: auditModel,
         messages: [
           {
             role: "system",
-            content: [
-              "Audit the evidence ledger against the immutable original segment.",
-              "Return [COMPLETE] only when every material statement and qualification is represented.",
-              "Otherwise return only missing evidence as atomic bullets retaining the original source labels.",
-            ].join(" "),
+            content: auditSystemPrompt,
           },
           {
             role: "user",
-            content: `${label}\n\nORIGINAL SOURCE:\n${text}\n\nDRAFT LEDGER:\n${content}`,
+            content: auditUserPrompt,
           },
         ],
         ...getChatCompletionTokenOptions(route.provider, 2_048),
       });
       const missing = audit.choices[0]?.message?.content?.trim();
+      const auditCost = computeConversionTokenCost({
+        usage: (audit as any)?.usage ?? null,
+        inputText: `${auditSystemPrompt}\n${auditUserPrompt}`,
+        outputText: missing || "",
+        modelId: auditModel === route.model ? (route.selectedModelId ?? route.model) : auditModel,
+      });
+      await deductConversionTokens(userId, auditCost).catch(() => {});
       return missing && missing !== "[COMPLETE]"
         ? `${content}\n${missing}`
         : content;
@@ -190,7 +230,7 @@ async function buildPreparedSource(
         code: "preparation_cancelled",
       });
     }
-    ledgers.push(await extractEvidenceLedger(units[index].label, units[index].text, routes));
+    ledgers.push(await extractEvidenceLedger(units[index].label, units[index].text, routes, run.userId, run.conversionType));
     await extendLeaseAndProgress(run, leaseToken, index + 1, units.length);
   }
 
@@ -208,6 +248,8 @@ async function buildPreparedSource(
         `[HIERARCHICAL MERGE | level:${level} | part:${index + 1}/${chunks.length}]`,
         chunks[index],
         routes,
+        run.userId,
+        run.conversionType,
       ));
       await extendLeaseAndProgress(run, leaseToken, units.length + index + 1, units.length + chunks.length);
     }

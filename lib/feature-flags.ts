@@ -34,6 +34,23 @@ export const featureFlags = {
     Platform.OS === "web" || Platform.OS === "android" || Platform.OS === "ios",
 
   /**
+   * Web chunked capture (recording-persistence plan, Task 5). When ON, the
+   * web recording start/pause/resume/stop/discard path routes through the
+   * MediaRecorder-backed adapter (`lib/web-recording-adapter.ts`) with a
+   * 30 s timeslice, so capture chunks can be persisted as they arrive
+   * (Task 6: `lib/web-recording-persistence.ts`) and a closed tab loses at
+   * most one chunk instead of the whole take.
+   *
+   * Default ON on web, OFF everywhere else — native capture keeps the
+   * byte-identical `Audio.Recording` path (Task 7 gate).
+   *
+   * ROLLBACK: set the flag to `false` and the provider falls through to the
+   * legacy `Audio.Recording.createAsync` web path untouched — no chunk
+   * store, no restore banner. The kill switch needs no other edit.
+   */
+  webChunkedCapture: Platform.OS === "web",
+
+  /**
    * Conversion destinations — the outbound destination tab in
    * Settings → Integrations (CalDAV / Nextcloud collections, generic webhook
    * endpoints).
@@ -54,6 +71,15 @@ export const featureFlags = {
    * `TODO-unready-features.md` §3.
    */
   conversionDestinations: false,
+
+  /**
+   * Script reading panel on the Record screen (`app/record.tsx`,
+   * `components/RecordScriptSheet.tsx`). UI only and device-local: no
+   * server call, no upload. Safe to turn off at any time. Turning it off
+   * removes the top-bar button and the panel; the saved script stays in
+   * device storage and reappears when the flag is turned back on.
+   */
+  recordScript: true,
 } as const;
 
 export type FeatureFlagName = keyof typeof featureFlags;

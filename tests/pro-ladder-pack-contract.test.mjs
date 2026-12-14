@@ -35,18 +35,18 @@ const LANDING = "server/templates/landing-page.html";
 const CE_LANDING = "scripts/ce-export/overrides/server/templates/landing-page.html";
 const ROUTER = "server/modules/billing/router.ts";
 
-test("exactly the $100 and $200 packs carry the Pro ladder", async () => {
+test("exactly the $50, $100, and $200 packs carry the Pro ladder", async () => {
   const catalog = await read(CATALOG);
   // Scan one pack block at a time (2-space key, 2-space closing brace) — a
   // non-greedy match across the whole file would hand every pack the first flag
   // it found and pass for the wrong reason.
   const blocks = [...catalog.matchAll(/^ {2}(tokens_\w+): \{([\s\S]*?)^ {2}\},/gm)];
-  assert.ok(blocks.length >= 6, "expected to parse at least the six pack blocks, saw " + blocks.length);
+  assert.ok(blocks.length >= 5, "expected to parse at least the five pack blocks, saw " + blocks.length);
   const proPacks = blocks.filter(([, , body]) => /unlocksPro: true/.test(body)).map((m) => m[1]);
   assert.deepEqual(
     proPacks.sort(),
-    ["tokens_2m", "tokens_900k"],
-    "only the $100 (900k) and $200 (2m) packs may unlock Pro, found: " + proPacks.join(", "),
+    ["tokens_2m", "tokens_400k", "tokens_900k"],
+    "only the $50 (400k), $100 (900k), and $200 (2m) packs may unlock Pro, found: " + proPacks.join(", "),
   );
 });
 
@@ -100,7 +100,7 @@ test("the packs say so, in both languages, on every public surface", async () =>
 
   for (const [name, source] of [["landing", landing], ["CE landing", ce]]) {
     const badges = source.split('data-i18n="pack-pro"').length - 1;
-    assert.equal(badges, 2, `${name} must badge exactly the two Pro packs, found ${badges}`);
+    assert.equal(badges, 3, `${name} must badge exactly the three Pro packs ($50, $100, $200), found ${badges}`);
   }
   assert.match(landing, /"pack-pro": "More models \+ Pro limits",/);
   assert.match(landing, /"pack-pro": "Más modelos \+ límites Pro",/);

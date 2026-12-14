@@ -61,8 +61,8 @@ test("the picker renders the locked two disabled with the upsell, never hides th
   assert.match(picker, /modelOptionCardLocked/, "locked rows render greyed-out");
   assert.doesNotMatch(picker, /Alert\.alert\(\s*[^)]*Más modelos/, "no modal dialog for the lock — inline detail only");
   assert.match(picker, /"Más modelos" : "More models"/, "badge names the perk in both languages");
-  assert.match(picker, /Cualquier paquete de \$100 o \$200: Más modelos \+ transcripción sin conexión/, "ES unlock line");
-  assert.match(picker, /Any \$100 or \$200 pack: More models \+ offline transcription/, "EN unlock line");
+  assert.match(picker, /Cualquier paquete de \$50, \$100 o \$200: Más modelos \+ transcripción sin conexión/, "ES unlock line");
+  assert.match(picker, /Any \$50, \$100, or \$200 pack: More models \+ offline transcription/, "EN unlock line");
 });
 
 test("the locked detail shows the catalog price line and ONE primary purchase CTA", () => {
@@ -86,12 +86,14 @@ test("the picker renders the number set per row: rating, rate, estimate, $/1M pr
   assert.match(picker, /modelOptionRating\b/, "$ badge styles exist");
   assert.match(picker, /position: "absolute",\s*\n\s*right: 14,\s*\n\s*bottom: 12/, "$ badge anchored bottom-right");
   assert.match(picker, /<Text style=\{styles\.modelOptionRating\}/, "$ badge renders on every card");
-  // Rate and tier key: one legend line at the top of the picker, both languages:
+  // Rate and tier key: one legend line, both languages. Since bd51bd8
+  // (2026-11-27) the legend renders on the subscription balance card, not the
+  // picker itself.
   const i18nAll = read(I18N);
   assert.match(i18nAll, /model-tier-key-note/, "tier key legend lives in i18n");
-  assert.match(i18nAll, /\$ = cheapest · \$\$ = mid-range · \$\$\$ = most expensive"/, "EN legend (key only)");
-  assert.match(i18nAll, /\$ = el más económico · \$\$ = rango medio · \$\$\$ = el más caro"/, "ES legend (key only)");
-  assert.match(picker, /orderIndex === 0 &&/, "legend renders once, not per class");
+  assert.match(i18nAll, /\$ = least · \$\$ = mid-range · \$\$\$ = most/, "EN legend (key only)");
+  assert.match(i18nAll, /\$ = el más bajo · \$\$ = rango medio · \$\$\$ = el más alto/, "ES legend (key only)");
+  assert.match(read("app/settings/_subscription-panel.tsx"), /t\("model-tier-key-note"\)/, "legend renders once, on the balance card");
   // The retired ×N / xN writing is banned in picker and docs (canon: N×):
   for (const bad of [PICKER, DOCS_EN, DOCS_ES]) {
     const src = read(bad);
@@ -99,8 +101,8 @@ test("the picker renders the number set per row: rating, rate, estimate, $/1M pr
     assert.ok(!/\bx[0-9]/.test(src), `${bad} must not write rates as xN`);
   }
   // Docs carry the same legend sentence:
-  assert.match(read(DOCS_EN), /\$ = cheapest, \$\$ = mid-range, \$\$\$ = most expensive/, "docs EN legend");
-  assert.match(read(DOCS_ES), /\$ = el más económico, \$\$ = rango medio, \$\$\$ = el más caro/, "docs ES legend");
+  assert.match(read(DOCS_EN), /\$ = least, \$\$ = mid-range, \$\$\$ = most/, "docs EN legend");
+  assert.match(read(DOCS_ES), /\$ = el más bajo, \$\$ = rango medio, \$\$\$ = el más alto/, "docs ES legend");
 
   // Rate rides the payload with the legacy local fallback:
   assert.match(picker, /option\.rate \?\? getModelCreditMultiplier\(option\.id\)/, "rate from payload + fallback");

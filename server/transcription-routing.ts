@@ -217,6 +217,28 @@ export function applyDurationAwareHedge(
   );
 }
 
+// Languages Voxtral documents as covered (Mistral, 2026). When the caller
+// pins an explicit language outside this set (the picker ships Arabic first),
+// Voxtral would race Whisper for a transcription it renders worse — so the
+// hedge drops it instead of spending the language's accuracy on latency.
+export const VOXTRAL_COVERED_LANGUAGES = new Set([
+  "en", "es", "fr", "pt", "hi", "it", "de", "nl", "vi", "id", "ta",
+]);
+
+/** Drop providers that do not cover an explicitly pinned language. */
+export function filterRoutesByLanguageCoverage(
+  routes: TranscriptionRoute[],
+  language?: string,
+): TranscriptionRoute[] {
+  const pinned = language?.trim().toLowerCase();
+  if (!pinned || VOXTRAL_COVERED_LANGUAGES.has(pinned)) {
+    return routes;
+  }
+  const covered = routes.filter((route) => route.provider !== "mistral");
+  // Never strand the run on an empty chain just to enforce coverage.
+  return covered.length > 0 ? covered : routes;
+}
+
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
@@ -398,7 +420,7 @@ export async function transcribeAudioLatencyFirst(
   const totalTimeoutMs = getTranscriptionTotalTimeoutMs(env);
 
   return runHedgedTranscription(
-    applyDurationAwareHedge(routes, input.durationSec),
+    filterRoutesByLanguageCoverage(applyDurationAwareHedge(routes, input.durationSec), input.language),
     async (route, signal) => {
       const providerStartedAt = Date.now();
       // Size + duration-hint is what makes the aggregate provider-mix analysis

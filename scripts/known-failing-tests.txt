@@ -20,19 +20,8 @@
 # ---------------------------------------------------------------------------
 # 1. Main-side debt (fails identically on main; not CE drift)
 # Verified by running the same files against main. These will clear when main's
-# model-catalog / CMS / animation debt is fixed; they are not the export's business.
+# animation / thought-thread debt is fixed; they are not the export's business.
 
-tests/server/ai-functions-cms.test.ts :: conversion-family CMS rows ride the Ollama lane — no other vendor can bill a conversion
-tests/server/ai-functions-cms.test.ts :: conversion-family code fallbacks in server/routes.ts point at the Ollama lane
-tests/server/ai-functions-cms.test.ts :: createAIClientForFunction instantiates an OpenAI client with proper configuration
-tests/server/cms-sync-webhook.test.ts :: cmsSyncRouter provides status and hot-reload webhook
-tests/server/conversion-model-routing.test.ts :: academic chain keeps the Ollama terminal fallback behind the surveyed top-5
-tests/server/conversion-model-routing.test.ts :: academic conversions end in the terminal Ollama-lane fallback (never a retired vendor lane)
-tests/server/conversion-model-routing.test.ts :: class catalogs match the surveyed top-5 with Beam at its listed Simple spot
-tests/server/conversion-model-routing.test.ts :: intermediate chain runs the surveyed top-5 class routes, then the terminal fallback
-tests/server/conversion-model-routing.test.ts :: intermediate conversions keep the terminal Ollama-lane fallback on the cheap Gemma 4 lane
-tests/server/conversion-model-routing.test.ts :: ollama lane serves the per-class primaries with their exact served strings
-tests/server/conversion-model-routing.test.ts :: terminal fallback never lands on another vendor even with every dormant key funded
 tests/server/processing-animation-ui.test.ts :: conversion result reveals in the same tick the stream completes, not after cleanup
 tests/server/thought-thread-api.test.ts :: Thought Thread API persists ordered sources, enforces ownership, and preserves recordings on deletion
 

@@ -1,8 +1,8 @@
 {
-  "updated": "2026-10-01",
-  "users": 19,
-  "payingSubscribers": 1,
-  "mrrUsd": 3,
+  "updated": "2026-12-01",
+  "users": 3,
+  "payingSubscribers": 0,
+  "mrrUsd": 0,
   "sources": {
     "stripe": true,
     "firestore": true

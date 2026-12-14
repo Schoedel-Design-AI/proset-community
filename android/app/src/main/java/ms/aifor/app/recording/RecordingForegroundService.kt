@@ -3,6 +3,7 @@ package ms.aifor.app.recording
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -11,11 +12,13 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Build
 import android.os.IBinder
+import android.util.Log
 import androidx.core.app.NotificationCompat
 
 class RecordingForegroundService : Service() {
 
     companion object {
+        private const val TAG = "RecordingFGS"
         const val CHANNEL_ID = "recording_service_channel"
         const val NOTIFICATION_ID = 45678
         const val ACTION_START = "START"
@@ -23,6 +26,10 @@ class RecordingForegroundService : Service() {
         const val ACTION_UPDATE = "UPDATE"
         const val EXTRA_TITLE = "title"
         const val EXTRA_CONTENT = "content"
+
+        @Volatile
+        var isRunning: Boolean = false
+            private set
     }
 
     private var audioManager: AudioManager? = null
@@ -35,51 +42,76 @@ class RecordingForegroundService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent != null) {
-            val action = intent.action
-            if (action == ACTION_START) {
-                val title = intent.getStringExtra(EXTRA_TITLE) ?: "Recording in Progress"
-                val content = intent.getStringExtra(EXTRA_CONTENT)
-                    ?: "Proset is recording audio in the background."
+        val action = intent?.action
+        if (action == ACTION_START) {
+            val title = intent.getStringExtra(EXTRA_TITLE) ?: "Recording in Progress"
+            val content = intent.getStringExtra(EXTRA_CONTENT)
+                ?: "Proset Notes is recording audio in the background."
 
-                // Hold audio focus so other apps don't interrupt recording
-                requestAudioFocus()
+            // Hold audio focus so other apps don't interrupt recording
+            requestAudioFocus()
 
-                val notification = buildNotification(title, content)
+            val notification = buildNotification(title, content)
+            try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                    startForeground(NOTIFICATION_ID, notification,
-                        android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+                    startForeground(
+                        NOTIFICATION_ID,
+                        notification,
+                        android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+                    )
                 } else {
                     startForeground(NOTIFICATION_ID, notification)
                 }
-            } else if (action == ACTION_UPDATE) {
+                isRunning = true
+            } catch (e: SecurityException) {
+                Log.w(TAG, "Unable to promote microphone foreground service (permission/state): ${e.message}")
+                isRunning = false
+                abandonAudioFocus()
+                stopSelf()
+            } catch (e: Exception) {
+                Log.w(TAG, "Unable to promote microphone foreground service: ${e.message}")
+                isRunning = false
+                abandonAudioFocus()
+                stopSelf()
+            }
+        } else if (action == ACTION_UPDATE) {
+            if (isRunning) {
                 val title = intent.getStringExtra(EXTRA_TITLE) ?: "Recording in Progress"
                 val content = intent.getStringExtra(EXTRA_CONTENT)
-                    ?: "Proset is recording audio in the background."
+                    ?: "Proset Notes is recording audio in the background."
                 val notification = buildNotification(title, content)
                 val notificationManager =
                     getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
                 notificationManager.notify(NOTIFICATION_ID, notification)
-            } else if (action == ACTION_STOP) {
-                abandonAudioFocus()
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
             }
+        } else if (action == ACTION_STOP) {
+            isRunning = false
+            abandonAudioFocus()
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+        } else if (!isRunning) {
+            // Null/unknown intent when not actively running: never linger without startForeground.
+            stopSelf()
         }
-        // STICKY: Android will restart the service if killed, keeping recording alive
-        return START_STICKY
+        // START_NOT_STICKY: Android 14+ forbids restarting microphone FGS from background with a null intent.
+        return START_NOT_STICKY
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        isRunning = false
         abandonAudioFocus()
         super.onDestroy()
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        // Don't stop recording when the app is swiped away.
-        // Only the explicit stop action or 20-min limit should stop recording.
+        // When the user swipes the app away from recents, JS capture stops; clean up
+        // the notification and audio focus instead of leaving an orphaned ongoing notification.
+        isRunning = false
+        abandonAudioFocus()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
     }
 
     private fun requestAudioFocus() {
@@ -117,13 +149,29 @@ class RecordingForegroundService : Service() {
     }
 
     private fun buildNotification(title: String, content: String): Notification {
+        val launchIntent = packageManager.getLaunchIntentForPackage(packageName)?.apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val contentIntent = launchIntent?.let {
+            val piFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            } else {
+                PendingIntent.FLAG_UPDATE_CURRENT
+            }
+            PendingIntent.getActivity(this, 0, it, piFlags)
+        }
+
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(title)
             .setContentText(content)
-            .setSmallIcon(android.R.drawable.presence_video_busy)
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setOngoing(true)
+
+        if (contentIntent != null) {
+            builder.setContentIntent(contentIntent)
+        }
 
         return builder.build()
     }

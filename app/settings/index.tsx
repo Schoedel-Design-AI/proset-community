@@ -26,7 +26,7 @@ export default function SettingsIndex() {
             key: "account",
             icon: "user" as React.ComponentProps<typeof Feather>["name"],
             title: t("settings.account"),
-            description: language === "es" ? "Perfil y suscripción" : "Profile and subscription",
+            description: language === "es" ? "Perfil y créditos" : "Profile and credits",
             route: "/settings/account",
           },
         ]

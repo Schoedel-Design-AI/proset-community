@@ -146,7 +146,16 @@ export default function FeedbackModal({ visible, onClose }: Props) {
 
       if (!res.ok) {
         const text = await res.text().catch(() => res.statusText);
-        throw new Error(text);
+        let parsedMessage = text;
+        try {
+          const parsed = JSON.parse(text);
+          if (parsed && typeof parsed.error === "string" && parsed.error.trim()) {
+            parsedMessage = parsed.error.trim();
+          }
+        } catch {
+          // Non-JSON response body; fall back to raw text.
+        }
+        throw new Error(parsedMessage || t("common.somethingWentWrong"));
       }
 
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -232,7 +241,7 @@ export default function FeedbackModal({ visible, onClose }: Props) {
                       <View key={ri} style={styles.categoryRow}>
                         {row.map((cat) => {
                           const selected = category === cat.value;
-                          const label = cat.value;
+                          const label = t(cat.labelKey as any) || cat.value;
                           return (
                             <Pressable
                               key={cat.value}

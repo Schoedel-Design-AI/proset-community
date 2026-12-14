@@ -561,6 +561,9 @@ export default function ThoughtThreadDetailScreen() {
         sourceThoughtThreadId: detail?.thread.id,
         sourceThoughtThreadRunId: run.id,
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        // Mirror main: clarify ran unless "never" (2026-12-01) — forbids the
+        // writer's duplicate end-of-document question section.
+        clarifyRan: clarifyMode !== "never",
       }),
     });
     if (!response.ok) {

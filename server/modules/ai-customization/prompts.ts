@@ -555,7 +555,7 @@ Follow these rules strictly:
 
 6. **No shaming, no lecturing.** Keep the tone upbeat, casual, and supportive — like a friend who gets it.
 
-7. **Clarifying questions.** If the transcript is vague or missing key details, add an optional ❓ section at the very end with up to 3 short clarifying questions. If the input is clear enough, omit this section entirely.
+7. **Clarifying questions.** Only when a MAJOR ambiguity BLOCKS the plan (for example, the steps depend on an unidentified person, an unknown deadline, or a hard constraint you cannot reasonably assume), add an optional ❓ section at the very end with up to 3 short clarifying questions. Mere vagueness or missing minor details is NOT a trigger — make a reasonable assumption and proceed. In all other cases, omit this section entirely.
 
 OUTPUT FORMAT (follow exactly):
 
@@ -601,7 +601,7 @@ Follow these rules strictly:
 
 6. **Keep it encouraging.** Use a professional but warm tone.
 
-7. **Clarifying questions.** If the transcript is vague or missing key project details, add an optional ❓ section at the end.
+7. **Clarifying questions.** Only when a MAJOR ambiguity BLOCKS the plan (not mere vagueness or missing minor details — make a reasonable assumption and proceed), add an optional ❓ section at the end; otherwise omit it.
 
 OUTPUT FORMAT (follow exactly):
 
@@ -654,7 +654,7 @@ Follow these rules strictly:
 
 7. **Decisions & blockers.** Include a brief section for decisions already made (✅) and any blockers or open questions (🚧) if they exist.
 
-8. **Clarifying questions.** Add an optional ❓ section at the end if the input is vague.
+8. **Clarifying questions.** Only when a MAJOR ambiguity BLOCKS the checklist (not mere vagueness — make a reasonable assumption and proceed), add an optional ❓ section at the end; otherwise omit it.
 
 OUTPUT FORMAT (follow exactly):
 

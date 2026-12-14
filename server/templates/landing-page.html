@@ -335,26 +335,19 @@
                 <p data-i18n="pricing-subtitle">Buy a pack once. No subscription — credits never expire.</p>
             </div>
 
-            <!-- Free trial line: every account gets the monthly 10k grant. -->
-            <p class="pricing-summary" style="text-align: center; margin: 0 auto 1.5rem; max-width: 42rem;" data-i18n="pricing-free-line">Every account gets 10,000 free AI Credits every month — no card required.</p>
+            <!-- Free trial line: one-time 10k starter grant + 2,500 monthly drip. -->
+            <p class="pricing-summary" style="text-align: center; margin: 0 auto 1.5rem; max-width: 42rem;" data-i18n="pricing-free-line">Start with 10,000 free starter AI Credits, plus 2,500 each month — no card required.</p>
 
-            <!-- Prepaid model (2026-11-26): six one-time AI Credit packs, the same
-                 ladder as shared/stripe-catalog.ts TOKEN_PACK_CATALOG. Critical
+            <!-- Prepaid model (2026-12-05): five one-time AI Credit packs ($10–$200),
+                 matching shared/stripe-catalog.ts TOKEN_PACK_CATALOG. Critical
                  pricing markup is inline-styled so a future CSS purge can never
                  blank a price. -->
             <div class="pricing-grid">
-                <article class="pricing-card" data-pack="tokens_25k" style="display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;">
-                    <h3 data-i18n="pack-name-25k">25,000 AI Credits</h3>
-                    <p class="pricing-price" style="margin-top: 0.5rem;">$5</p>
-                    <p class="pricing-summary" data-i18n="pack-summary">One-time · Never expires</p>
-                    <p style="margin-top: 0.8rem; color: var(--brand-textSecondary); font-size: 0.9rem;" data-i18n="pack-value-25k">~42 minutes of voice transcription</p>
-                </article>
-
                 <article class="pricing-card" data-pack="tokens_60k" style="display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;">
                     <h3 data-i18n="pack-name-60k">60,000 AI Credits</h3>
                     <p class="pricing-price" style="margin-top: 0.5rem;">$10</p>
                     <p class="pricing-summary" data-i18n="pack-summary">One-time · Never expires</p>
-                    <p style="margin-top: 0.8rem; color: var(--brand-textSecondary); font-size: 0.9rem;" data-i18n="pack-value-60k">~100 minutes of voice transcription</p>
+                    <p style="margin-top: 0.8rem; color: var(--brand-textSecondary); font-size: 0.9rem;" data-i18n="pack-value-60k">~35–60 voice-to-document workflows · Unlocks Cloud Sync, 2 GB &amp; Academic Pack</p>
                 </article>
 
                 <article class="pricing-card pricing-card-featured" data-pack="tokens_140k" style="display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;">
@@ -362,14 +355,15 @@
                     <h3 data-i18n="pack-name-140k">140,000 AI Credits</h3>
                     <p class="pricing-price" style="margin-top: 0.5rem;">$20</p>
                     <p class="pricing-summary" data-i18n="pack-summary">One-time · Never expires</p>
-                    <p style="margin-top: 0.8rem; color: var(--brand-textSecondary); font-size: 0.9rem;" data-i18n="pack-value-140k">~233 minutes of voice transcription</p>
+                    <p style="margin-top: 0.8rem; color: var(--brand-textSecondary); font-size: 0.9rem;" data-i18n="pack-value-140k">~80–140 voice-to-document workflows · Ideal for daily capture &amp; drafts</p>
                 </article>
 
                 <article class="pricing-card" data-pack="tokens_400k" style="display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;">
                     <h3 data-i18n="pack-name-400k">400,000 AI Credits</h3>
                     <p class="pricing-price" style="margin-top: 0.5rem;">$50</p>
                     <p class="pricing-summary" data-i18n="pack-summary">One-time · Never expires</p>
-                    <p style="margin-top: 0.8rem; color: var(--brand-textSecondary); font-size: 0.9rem;" data-i18n="pack-value-400k">~667 minutes of voice transcription</p>
+                    <p style="margin-top: 0.8rem; color: var(--brand-textSecondary); font-size: 0.9rem;" data-i18n="pack-pro">More models + Pro limits</p>
+                    <p data-i18n="pack-value-400k">~230–400 workflows · Unlocks all 5 models, 5 GB, 30-min takes &amp; offline</p>
                 </article>
 
                 <article class="pricing-card" data-pack="tokens_900k" style="display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;">
@@ -377,7 +371,7 @@
                     <p class="pricing-price" style="margin-top: 0.5rem;">$100</p>
                     <p class="pricing-summary" data-i18n="pack-summary">One-time · Never expires</p>
                     <p style="margin-top: 0.8rem; color: var(--brand-textSecondary); font-size: 0.9rem;" data-i18n="pack-pro">More models + Pro limits</p>
-                    <p data-i18n="pack-value-900k">~1,500 minutes of voice transcription</p>
+                    <p data-i18n="pack-value-900k">~500–900 workflows · Built for heavy research, writing &amp; long projects</p>
                 </article>
 
                 <article class="pricing-card" data-pack="tokens_2m" style="display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;">
@@ -385,7 +379,7 @@
                     <p class="pricing-price" style="margin-top: 0.5rem;">$200</p>
                     <p class="pricing-summary" data-i18n="pack-summary">One-time · Never expires</p>
                     <p style="margin-top: 0.8rem; color: var(--brand-textSecondary); font-size: 0.9rem;" data-i18n="pack-pro">More models + Pro limits</p>
-                    <p data-i18n="pack-value-2m">~3,333 minutes of voice transcription</p>
+                    <p data-i18n="pack-value-2m">~1,200–2,000 workflows · Maximum volume at the lowest per-credit rate</p>
                 </article>
             </div>
 
@@ -646,21 +640,20 @@
                 "card-email-output": "<p>Dear Mr. Henderson,</p><p>Sorry for the delay. The designs are attached. Are you free Friday morning for a 10-minute call?</p><p>Best,<br/>[Name]</p>",
                 "pricing-title": "Prepaid AI Credits.",
                 "pricing-subtitle": "Buy a pack once. No subscription — credits never expire.",
-                "pricing-free-line": "Every account gets 10,000 free AI Credits every month — no card required.",
+                "pricing-free-line": "Start with 10,000 free starter AI Credits, plus 2,500 each month — no card required.",
                 "pack-badge-popular": "Most popular",
                 "pack-summary": "One-time · Never expires",
-                "pack-name-25k": "25,000 AI Credits",
+                "pack-pro": "More models + Pro limits",
                 "pack-name-60k": "60,000 AI Credits",
                 "pack-name-140k": "140,000 AI Credits",
                 "pack-name-400k": "400,000 AI Credits",
                 "pack-name-900k": "900,000 AI Credits",
                 "pack-name-2m": "2,000,000 AI Credits",
-                "pack-value-25k": "~42 minutes of voice transcription",
-                "pack-value-60k": "~100 minutes of voice transcription",
-                "pack-value-140k": "~233 minutes of voice transcription",
-                "pack-value-400k": "~667 minutes of voice transcription",
-                "pack-value-900k": "~1,500 minutes of voice transcription",
-                "pack-value-2m": "~3,333 minutes of voice transcription",
+                "pack-value-60k": "~35–60 voice-to-document workflows · Unlocks Cloud Sync, 2 GB & Academic Pack",
+                "pack-value-140k": "~80–140 voice-to-document workflows · Ideal for daily capture & drafts",
+                "pack-value-400k": "~230–400 workflows · Unlocks all 5 models, 5 GB, 30-min takes & offline",
+                "pack-value-900k": "~500–900 workflows · Built for heavy research, writing & long projects",
+                "pack-value-2m": "~1,200–2,000 workflows · Maximum volume at the lowest per-credit rate",
                 "pricing-cta": "Start free",
                 "pricing-note-recording": "Recording, saving, downloading, and sharing audio don't spend AI Credits. Credits are for transcription and artifacts.",
                 "pricing-note": "Checkout confirms final terms.",
@@ -755,21 +748,20 @@
                 "card-email-output": "<p>Estimado Sr. Henderson,</p><p>Disculpe la demora. Adjunto los diseños. ¿Tiene 10 minutos para hablar el viernes?</p><p>Saludos,<br/>[Nombre]</p>",
                 "pricing-title": "Créditos de IA prepagados.",
                 "pricing-subtitle": "Compra un paquete una vez. Sin suscripción: los créditos nunca expiran.",
-                "pricing-free-line": "Cada cuenta recibe 10,000 Créditos de IA gratis cada mes, sin tarjeta.",
+                "pricing-free-line": "Empieza con 10,000 Créditos de IA de bienvenida gratis, más 2,500 al mes — sin tarjeta.",
                 "pack-badge-popular": "El más popular",
                 "pack-summary": "Pago único · Nunca expiran",
-                "pack-name-25k": "25,000 Créditos de IA",
+                "pack-pro": "Más modelos + límites Pro",
                 "pack-name-60k": "60,000 Créditos de IA",
                 "pack-name-140k": "140,000 Créditos de IA",
                 "pack-name-400k": "400,000 Créditos de IA",
                 "pack-name-900k": "900,000 Créditos de IA",
                 "pack-name-2m": "2,000,000 Créditos de IA",
-                "pack-value-25k": "~42 minutos de transcripción de voz",
-                "pack-value-60k": "~100 minutos de transcripción de voz",
-                "pack-value-140k": "~233 minutos de transcripción de voz",
-                "pack-value-400k": "~667 minutos de transcripción de voz",
-                "pack-value-900k": "~1,500 minutos de transcripción de voz",
-                "pack-value-2m": "~3,333 minutos de transcripción de voz",
+                "pack-value-60k": "~35–60 conversiones de voz a documento · Desbloquea Cloud Sync, 2 GB y Paquete Académico",
+                "pack-value-140k": "~80–140 conversiones de voz a documento · Ideal para uso diario y borradores",
+                "pack-value-400k": "~230–400 conversiones · Desbloquea los 5 modelos, 5 GB, 30 min y modo sin conexión",
+                "pack-value-900k": "~500–900 conversiones · Para investigación profunda, escritura y proyectos largos",
+                "pack-value-2m": "~1,200–2,000 conversiones · Máximo volumen al menor costo por crédito",
                 "pricing-cta": "Empieza gratis",
                 "pricing-note-recording": "Grabar, guardar, descargar y compartir audio no gasta Créditos de IA. Los créditos se usan para transcripción y artefactos.",
                 "pricing-note": "El pago confirma los términos.",

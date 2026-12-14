@@ -12,13 +12,25 @@ function readTranscriptCard(relativePath: string): string {
   return match[1];
 }
 
-test("recording transcript cards have an inner border on app surfaces", () => {
+// Barry, 2026-11-21 (design): transcript cards carry ONLY the
+// `Colors.conversionCard` background — the old 1px inner border was removed
+// entirely, along with its hairline color. This test must match the shipped
+// design: background present, and no border a user can see.
+// The main copy (2026-12-08, inline autosaving transcript editor) keeps a
+// 1px line whose color is "transparent" so the editor's own outline stays
+// aligned; it draws nothing, so it does not break this rule. The two copies
+// also differ on purpose in corner radius (main 12, CE 0), which is not
+// pinned here.
+test("recording transcript cards render borderless on the card background", () => {
   for (const relativePath of [
     "app/recording/[id].tsx",
     "scripts/ce-export/overrides/app/recording/[id].tsx",
   ]) {
     const styles = readTranscriptCard(relativePath);
-    assert.match(styles, /borderWidth:\s*1,/);
-    assert.match(styles, /borderColor:\s*Colors\.border,/);
+    assert.match(styles, /backgroundColor:\s*Colors\.conversionCard,/);
+    if (/borderWidth|borderColor/.test(styles)) {
+      assert.match(styles, /borderColor:\s*"transparent",/);
+      assert.doesNotMatch(styles, /borderColor:\s*Colors\./);
+    }
   }
 });

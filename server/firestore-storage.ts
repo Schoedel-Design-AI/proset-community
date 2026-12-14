@@ -24,6 +24,7 @@ import type {
 } from "./storage";
 import {
   applyPurchasedTokenCredit,
+  applyTokenCredit,
   applyTokenDebit,
   resolveTokenBuckets,
   tokenBucketUpdates,
@@ -432,6 +433,7 @@ export class FirestoreStorage implements IStorage {
         hasSeenPlanSelection: user.hasSeenPlanSelection ?? 0,
         tokenBalance: user.tokenBalance ?? 0,
         monthlyTokenBalance: user.monthlyTokenBalance ?? 0,
+        starterTokenBalance: user.starterTokenBalance ?? 0,
         purchasedTokenBalance: user.purchasedTokenBalance ?? 0,
         tokenAllowanceMonth: user.tokenAllowanceMonth ?? null,
         storageAddonGb: user.storageAddonGb ?? 0,
@@ -650,9 +652,11 @@ export class FirestoreStorage implements IStorage {
       const now = new Date().toISOString();
       const mutateFields = (user: User) => {
         const resolved = resolveTokenBuckets(user, mutation.monthKey, mutation.monthlyAllowance);
-        const next = mutation.debit && mutation.debit > 0
-          ? applyTokenDebit(resolved, mutation.debit)
-          : resolved;
+        const next = mutation.credit && mutation.credit > 0
+          ? applyTokenCredit(resolved, mutation.credit)
+          : mutation.debit && mutation.debit > 0
+            ? applyTokenDebit(resolved, mutation.debit)
+            : resolved;
         return {
           next,
           updates: tokenBucketUpdates(next),
@@ -668,6 +672,7 @@ export class FirestoreStorage implements IStorage {
           transaction.update(userRef, sanitizeForFirestore({ ...updates, updatedAt: now }));
           return {
             monthly: next.monthly,
+            starter: next.starter,
             purchased: next.purchased,
             total: next.total,
             credited: next.credited,
@@ -682,6 +687,7 @@ export class FirestoreStorage implements IStorage {
         await userCol.set(userId, { ...updates, updatedAt: now });
         return {
           monthly: next.monthly,
+          starter: next.starter,
           purchased: next.purchased,
           total: next.total,
           credited: next.credited,
@@ -1818,6 +1824,28 @@ export class FirestoreStorage implements IStorage {
         return cleanVerification;
       } else {
         return col.set(id, cleanVerification);
+      }
+    },
+    claimOnce: async (verification: Verification): Promise<boolean> => {
+      const col = this.getCol("verifications");
+      const id = verification.id;
+      if (!id) throw new Error("Verification id is required for claimOnce.");
+      const cleanVerification = { ...verification, id };
+      if (dbClient) {
+        try {
+          await col.doc(id).create(sanitizeForFirestore(cleanVerification));
+          return true;
+        } catch (err: any) {
+          if (err?.code === 6 || err?.code === "already-exists" || /ALREADY_EXISTS/i.test(String(err?.message || ""))) {
+            return false;
+          }
+          throw err;
+        }
+      } else {
+        const existing = await col.get(id);
+        if (existing) return false;
+        await col.set(id, cleanVerification);
+        return true;
       }
     },
     delete: async (id: string): Promise<boolean> => {
@@ -3561,6 +3589,47 @@ export class FirestoreStorage implements IStorage {
         return results[0] as Coupon;
       }
     },
+    // Atomic redemption (audit G5: the check-then-increment pair in the
+    // router raced; two concurrent submissions could both pass the same
+    // last-remaining use). Decision + increment happen inside one transaction,
+    // so the uses counter can never go past maxUses. Reason codes map 1:1 to
+    // the router's existing error strings.
+    redeemAtomically: async (code: string): Promise<{ ok: boolean; coupon?: Coupon; reason?: "not_found" | "exhausted" | "expired" }> => {
+      const col = this.getCol("coupons");
+      const cleanCode = code.toUpperCase().trim();
+      if (dbClient) {
+        const snap = await col.where("code", "==", cleanCode).limit(1).get();
+        if (snap.empty) return { ok: false, reason: "not_found" };
+        const ref = snap.docs[0].ref;
+        return dbClient.runTransaction(async (transaction: any) => {
+          const doc = await transaction.get(ref);
+          if (!doc.exists) return { ok: false, reason: "not_found" };
+          const coupon = normalizeDoc({ ...doc.data(), id: doc.id }) as Coupon;
+          if ((coupon.uses ?? 0) >= (coupon.maxUses ?? 0)) {
+            return { ok: false, coupon, reason: "exhausted" };
+          }
+          if (coupon.expiresAt && new Date(coupon.expiresAt).getTime() < Date.now()) {
+            return { ok: false, coupon, reason: "expired" };
+          }
+          transaction.update(ref, { uses: (coupon.uses ?? 0) + 1 });
+          return { ok: true, coupon: { ...coupon, uses: (coupon.uses ?? 0) + 1 } };
+        });
+      } else {
+        // memory backend (tests): same decisions without a transaction
+        const results = await col.query((c: any) => c.code === cleanCode);
+        const existing = results[0] as Coupon | undefined;
+        if (!existing) return { ok: false, reason: "not_found" };
+        if ((existing.uses ?? 0) >= (existing.maxUses ?? 0)) {
+          return { ok: false, coupon: existing, reason: "exhausted" };
+        }
+        if (existing.expiresAt && new Date(existing.expiresAt).getTime() < Date.now()) {
+          return { ok: false, coupon: existing, reason: "expired" };
+        }
+        const updated = { ...existing, uses: (existing.uses ?? 0) + 1 };
+        await col.set((existing as any).id, updated);
+        return { ok: true, coupon: updated };
+      }
+    },
     incrementUses: async (id: string): Promise<Coupon> => {
       const col = this.getCol("coupons");
       if (dbClient) {
@@ -3652,10 +3721,52 @@ export class FirestoreStorage implements IStorage {
     await deleteByQuery("passkeys", "userId", userId);
     await deleteByQuery("accounts", "userId", userId);
     await deleteByQuery("bucketFiles", "userId", userId);
+    await deleteByQuery("slideDecks", "userId", userId);
     await deleteByQuery("developerApiKeys", "userId", userId);
     await deleteByQuery("discordCaptureSessions", "userId", userId);
     await deleteByQuery("discordJobs", "userId", userId);
     await deleteByQuery("discordLinkStates", "userId", userId);
+
+    // Delete doc-ID-keyed AI model preferences
+    const modelPrefCol = this.getCol("userAiModelPreferences");
+    if (dbClient) {
+      await modelPrefCol.doc(userId).delete();
+    } else {
+      await modelPrefCol.delete(userId);
+    }
+
+    // Scrub userId from billing idempotency ledgers while preserving hashed
+    // document IDs so replayed provider webhooks cannot double-credit.
+    const anonymizeUserField = async (colName: string) => {
+      const col = this.getCol(colName);
+      if (dbClient) {
+        try {
+          const snap = await col.where("userId", "==", userId).get();
+          if (!snap.empty) {
+            await runBulkWriter((writer) =>
+              snap.docs.map((doc: any) => writer.update(doc.ref, { userId: "[deleted]" })));
+          }
+        } catch (err: any) {
+          if (err.code === 9 || String(err.message).includes("index")) {
+            const allDocs = await (col as any).get();
+            const matched = allDocs.docs.filter((doc: any) => doc.data()?.userId === userId);
+            if (matched.length > 0) {
+              await runBulkWriter((writer) =>
+                matched.map((doc: any) => writer.update(doc.ref, { userId: "[deleted]" })));
+            }
+          } else {
+            throw err;
+          }
+        }
+      } else {
+        const list = await col.query((doc) => doc.userId === userId);
+        for (const doc of list) {
+          await col.set(doc.id, { ...doc, userId: "[deleted]" });
+        }
+      }
+    };
+    await anonymizeUserField("billing_redemptions");
+    await anonymizeUserField("revenuecat_webhook_events");
 
     // 2. Dissociate assigned userModules (set assignedBy = null)
     const umCol = this.getCol("userModules");
@@ -3674,9 +3785,15 @@ export class FirestoreStorage implements IStorage {
     // Also delete userModules belonging to the user
     await deleteByQuery("userModules", "userId", userId);
 
-    // 3. Delete verifications by email
+    // 3. Delete verifications by email (both identifier-keyed and value-keyed legacy reset tokens)
     if (user.email) {
       await deleteByQuery("verifications", "identifier", user.email);
+      await deleteByQuery("verifications", "value", user.email);
+      const lowerEmail = user.email.toLowerCase();
+      if (lowerEmail !== user.email) {
+        await deleteByQuery("verifications", "identifier", lowerEmail);
+        await deleteByQuery("verifications", "value", lowerEmail);
+      }
     }
 
     // 4. Delete sessions and their verifications

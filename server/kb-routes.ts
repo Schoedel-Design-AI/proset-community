@@ -3,15 +3,18 @@ import { storage } from "./storage";
 import { getUserRole, isAdminRole } from "./password-policy";
 
 function requireAdmin(req: Request, res: Response, next: Function) {
+  if (req.isImpersonating) {
+    return res.status(403).json({ error: "Admin endpoints cannot be called while impersonating a user." });
+  }
   const user = req.user;
-  if (!user || !isAdminRole(getUserRole(user.email))) {
+  if (!user || !isAdminRole(getUserRole(user.email, String(user.role || "")))) {
     return res.status(403).json({ error: "Admin access required" });
   }
   next();
 }
 
 export function registerKbRoutes(app: any, authMiddleware: Function) {
-  app.get("/api/kb/export", async (_req: Request, res: Response) => {
+  app.get("/api/kb/export", authMiddleware, requireAdmin, async (_req: Request, res: Response) => {
     try {
       const prompts = await storage.kbPrompts.list();
       const result = await Promise.all(prompts.map(async (p: any) => {

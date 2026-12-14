@@ -50,15 +50,15 @@ test("token-based usage: transcription hard gate and conversion soft gate withou
     20,
   );
 
-  // Lazy monthly credit: the first read credits the Free allowance (10,000).
+  // Lazy monthly credit: the first read credits the Free monthly drip (2,500).
   const first = await usageService.getUserTokenBalance(userId);
-  assert.equal(first.balance, 10000);
-  assert.equal(first.monthlyAllowance, 10000);
+  assert.equal(first.balance, 2500);
+  assert.equal(first.monthlyAllowance, 2500);
   assert.equal(first.credited, true);
 
   // A second read in the same month must not double-credit.
   const second = await usageService.getUserTokenBalance(userId);
-  assert.equal(second.balance, 10000);
+  assert.equal(second.balance, 2500);
   assert.equal(second.credited, false);
 
   // Transcription hard gate: at rate=r, 30s costs 30 × r tokens.
@@ -68,13 +68,32 @@ test("token-based usage: transcription hard gate and conversion soft gate withou
   assert.equal(gate.cost, gateCost);
 
   await usageService.deductTranscriptionTokens(userId, 30);
-  assert.equal((await usageService.getUserTokenBalance(userId)).balance, 10000 - gateCost);
+  assert.equal((await usageService.getUserTokenBalance(userId)).balance, 2500 - gateCost);
 
   // Hard gate blocks when the cost exceeds the running balance.
   assert.equal((await usageService.checkTranscriptionLimit(userId, 20000)).allowed, false);
 
-  // Conversion soft gate: allowed while balance > 0.
+  // Conversion gate: allowed while balance covers required credits, and blocks
+  // when pre-flight floor exceeds balance (prevents 1-credit 24× abuse).
   assert.equal((await usageService.checkConversionLimit(userId, "summary")).allowed, true);
+  assert.equal(
+    (await usageService.checkConversionLimit(
+      userId,
+      "academic_research",
+      usageService.estimateMinimumConversionCredits({ inputChars: 40_000, modelId: "kimi-k3:latest" }),
+    )).allowed,
+    false,
+  );
+
+  // :latest Ollama aliases must map to their real multipliers, never 50× unknown.
+  assert.equal(
+    usageService.computeConversionTokenCost({ usage: { prompt_tokens: 100, completion_tokens: 50 }, modelId: "gemma4:latest" }),
+    150,
+  );
+  assert.equal(
+    usageService.computeConversionTokenCost({ usage: { prompt_tokens: 100, completion_tokens: 50 }, modelId: "glm-5.3:latest" }),
+    1125,
+  );
 
   // A conversion can consume the remaining balance, but prepaid billing never
   // creates an automatic negative overage.
@@ -132,21 +151,21 @@ test("concurrent pack redemptions preserve both purchased-credit increments", as
       id: `pi_${randomUUID()}`,
       userId,
       kind: "token_pack",
-      productId: "tokens_25k",
-    }, {}, 25_000),
+      productId: "tokens_60k",
+    }, {}, 60_000),
     storage.billingRedemptions.apply({
       id: `pi_${randomUUID()}`,
       userId,
       kind: "token_pack",
-      productId: "tokens_25k",
-    }, {}, 25_000),
+      productId: "tokens_60k",
+    }, {}, 60_000),
   ]);
 
   assert.deepEqual(results, ["applied", "applied"]);
   const user = await storage.users.get(userId);
   assert.equal(user?.monthlyTokenBalance, 0);
-  assert.equal(user?.purchasedTokenBalance, 50_000);
-  assert.equal(user?.tokenBalance, 50_000);
+  assert.equal(user?.purchasedTokenBalance, 120_000);
+  assert.equal(user?.tokenBalance, 120_000);
 });
 
 test("conversion token cost applies the selected model's multiplier", async () => {

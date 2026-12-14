@@ -55,7 +55,7 @@ test("home identity stays the logo above the slide-to-record control", () => {
   assert.match(home, /testID="home-slide-track"/);
   assert.match(
     home,
-    /<SlideToRecord onSlideComplete=\{\(\) => router\.push\("\/record"\)\} \/>/,
+    /<SlideToRecord[\s\S]*?onSlideComplete=\{\(\) => router\.push\("\/record"\)\}/,
   );
 });
 

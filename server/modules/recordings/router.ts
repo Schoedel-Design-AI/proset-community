@@ -49,6 +49,7 @@ import { pipeline } from "node:stream/promises";
 import {
   DEFAULT_TARGET_SEGMENT_SECONDS,
   createWorkDir,
+  probeMediaDuration,
   removeWorkDir,
   transcribeMediaFile,
 } from "./media-ingest";
@@ -902,7 +903,7 @@ router.post("/parse-document", requireAuth, docUpload.single("file"), async (req
     const ext = req.file.originalname.split(".").pop()?.toLowerCase();
     const normalizedExt = ext ? `.${ext}` : "";
     const supported = [
-      ".txt", ".md", ".docx", ".csv", ".xlsx", ".xls", ".pdf",
+      ".txt", ".md", ".docx", ".csv", ".xlsx", ".pdf",
       ".png", ".jpg", ".jpeg", ".webp"
     ];
     if (!normalizedExt || !supported.includes(normalizedExt)) {
@@ -971,6 +972,15 @@ router.post("/transcribe", requireAuth, upload.single("audio"), async (req: Requ
     const durationSeconds = await estimateAudioDurationSeconds(fileBuffer);
     const limitCheck = await checkTranscriptionLimit(userId, durationSeconds);
     if (!limitCheck.allowed) {
+      if (limitCheck.capReached) {
+        return res.status(429).json({
+          error: "spending_cap_reached",
+          message: "You've reached your monthly spending cap. Keep the cap or contact support to change it.",
+          limit: limitCheck.cap,
+          cost: limitCheck.cost,
+          limitType: "transcription",
+        });
+      }
       return res.status(429).json({
         error: "insufficient_tokens",
         message: "You've used your monthly AI Credits. Upgrade for more credits — they reset each month.",
@@ -1029,7 +1039,7 @@ router.post("/recordings/:id/transcribe", requireAuth, async (req: Request, res:
     const durationSeconds = Number(recording.duration) || 0;
     const limitCheck = await checkTranscriptionLimit(userId, durationSeconds);
     if (!limitCheck.allowed) {
-      const errorCode = "insufficient_tokens";
+      const errorCode = limitCheck.capReached ? "spending_cap_reached" : "insufficient_tokens";
       await storage.updateRecording(recordingId, userId, {
         isTranscribing: false,
         transcriptionStatus: "failed",
@@ -1065,6 +1075,11 @@ router.post("/recordings/:id/transcribe", requireAuth, async (req: Request, res:
     // and stitched back together. Short recordings take the path below.
     let fileBuffer: Buffer | null = null;
     let transcriptionText: string;
+    // Security/billing guard (main 2026-12-05, ported to the CE): never trust
+    // client-supplied `recording.duration` alone — a caller could submit
+    // `duration: 0` for a long file. Probe the stored audio and bill on
+    // Math.max(declared, probed).
+    let billableDurationSeconds = durationSeconds;
 
     if (durationSeconds > DEFAULT_TARGET_SEGMENT_SECONDS) {
       const workDir = await createWorkDir();
@@ -1072,10 +1087,31 @@ router.post("/recordings/:id/transcribe", requireAuth, async (req: Request, res:
         const sourcePath = path.join(workDir, `recording${path.extname(bucketKey) || ".m4a"}`);
         const source = await bucketDownloadFileAsStream(bucketKey);
         await pipeline(source, createWriteStream(sourcePath));
+        const probedSeconds = (await probeMediaDuration(sourcePath).catch(() => null)) ?? 0;
+        billableDurationSeconds = Math.max(durationSeconds, probedSeconds);
+        if (billableDurationSeconds > durationSeconds) {
+          const verifiedLimit = await checkTranscriptionLimit(userId, billableDurationSeconds);
+          if (!verifiedLimit.allowed) {
+            const errorCode = verifiedLimit.capReached ? "spending_cap_reached" : "insufficient_tokens";
+            await storage.updateRecording(recordingId, userId, {
+              isTranscribing: false,
+              transcriptionStatus: "failed",
+              transcriptionErrorCode: errorCode,
+              transcriptionError: null,
+              transcriptionRetryable: false,
+            });
+            return res.status(429).json({
+              error: errorCode,
+              message: "You've used your AI Credits. Add a credit pack in Settings to keep going — bought credits never expire.",
+              cost: verifiedLimit.cost,
+              limitType: "transcription",
+            });
+          }
+        }
         const result = await transcribeMediaFile({
           sourcePath,
           fileName: path.basename(sourcePath),
-          durationSeconds,
+          durationSeconds: billableDurationSeconds,
           language,
           prompt,
           workDir,
@@ -1085,7 +1121,31 @@ router.post("/recordings/:id/transcribe", requireAuth, async (req: Request, res:
         await removeWorkDir(workDir);
       }
     } else {
-      fileBuffer = await bucketDownloadFile(bucketKey);
+      const downloadedBuffer = await bucketDownloadFile(bucketKey);
+      fileBuffer = downloadedBuffer;
+      // Same duration-spoof guard on the short branch: probe what was actually
+      // stored instead of trusting the client-reported duration.
+      const probedSeconds = await estimateAudioDurationSeconds(downloadedBuffer).catch(() => 0);
+      billableDurationSeconds = Math.max(durationSeconds, probedSeconds);
+      if (billableDurationSeconds > durationSeconds) {
+        const verifiedLimit = await checkTranscriptionLimit(userId, billableDurationSeconds);
+        if (!verifiedLimit.allowed) {
+          const errorCode = verifiedLimit.capReached ? "spending_cap_reached" : "insufficient_tokens";
+          await storage.updateRecording(recordingId, userId, {
+            isTranscribing: false,
+            transcriptionStatus: "failed",
+            transcriptionErrorCode: errorCode,
+            transcriptionError: null,
+            transcriptionRetryable: false,
+          });
+          return res.status(429).json({
+            error: errorCode,
+            message: "You've used your AI Credits. Add a credit pack in Settings to keep going — bought credits never expire.",
+            cost: verifiedLimit.cost,
+            limitType: "transcription",
+          });
+        }
+      }
       transcriptionText = await transcribeWithFallback(fileBuffer, fileName, language, prompt);
     }
 
@@ -1158,7 +1218,7 @@ router.post("/recordings/:id/transcribe", requireAuth, async (req: Request, res:
         transcriptionRetryable: null,
       },
     );
-    await deductTranscriptionTokens(userId, durationSeconds);
+    await deductTranscriptionTokens(userId, billableDurationSeconds);
     if (updated) {
       await invalidateThoughtThreadsForRecording(recordingId, userId, updated);
       backupRecordingFiles(userId, updated, ["transcript"]).catch((err) =>

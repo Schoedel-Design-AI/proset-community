@@ -503,6 +503,25 @@ export async function springerSearch(query: string, limit = 15): Promise<Researc
   );
 }
 
+// ---------------------------------------------------------------------------
+// S2 serialization (2026-11-30). Semantic Scholar allows 1 request/second
+// keyless AND with a key, but every query fires its provider batch in
+// PARALLEL — three concurrent queries mean 3 simultaneous S2 requests, at
+// least two of which 429 and vanish silently into allSettled (the exact
+// silent-failure path behind the 2026-11-30 six-record ledger). Serialize
+// S2 across queries with ~1.1s spacing; only the S2 leg stalls, so the
+// added wall-clock per conversion is roughly (pending S2 calls − 1) × 1.1s —
+// about 2s for the usual 3-query run.
+// ---------------------------------------------------------------------------
+
+let s2Tail: Promise<void> = Promise.resolve();
+function s2Throttle<T>(fn: () => Promise<T>): Promise<T> {
+  const run = s2Tail.then(fn, fn);
+  const space = () => new Promise<void>((resolve) => setTimeout(resolve, 1100));
+  s2Tail = run.then(space, space);
+  return run;
+}
+
 async function semanticScholarSearch(query: string, limit = 15): Promise<ResearchSource[]> {
   const key = getS2ApiKey();
   const params = new URLSearchParams({
@@ -510,13 +529,15 @@ async function semanticScholarSearch(query: string, limit = 15): Promise<Researc
     limit: String(limit),
     fields: "title,authors,year,externalIds,venue,publicationVenue,citationCount,abstract,openAccessPdf,url,publicationTypes,journal",
   });
-  const res = await fetch(`${S2_BASE}/paper/search?${params.toString()}`, {
-    headers: {
-      ...(key ? { "x-api-key": key } : {}),
-      "User-Agent": "Proset-research/1.0 (mailto:contact@schoedel.design)",
-    },
-    signal: AbortSignal.timeout(15000),
-  });
+  const res = await s2Throttle(() =>
+    fetch(`${S2_BASE}/paper/search?${params.toString()}`, {
+      headers: {
+        ...(key ? { "x-api-key": key } : {}),
+        "User-Agent": "Proset-research/1.0 (mailto:contact@schoedel.design)",
+      },
+      signal: AbortSignal.timeout(15000),
+    }),
+  );
   if (!res.ok) {
     if (res.status === 429) throw new Error("s2_rate_limited");
     throw new Error(`s2_http_${res.status}`);
@@ -899,6 +920,42 @@ export function formatDoi(doi: string | null): string | null {
   return normalizeDoi(doi);
 }
 
+/**
+ * Named per-provider telemetry + retry gate (2026-11-30).
+ *
+ * The 2026-11-30 literature review run handed the writer SIX records — its
+ * healthy pool is 5 providers × 15 × 3 queries — because provider failures
+ * were swallowed: allSettled turned a 429/timeout into an empty group with
+ * zero log lines, so Cloud Run showed nothing between the two inactivity
+ * notices. Two rules now govern this pipeline:
+ *
+ *   1. NAMED, NOT SILENT: every provider call logs its contribution (a single
+ *      summary line per query) and every rejection logs as console.error.
+ *      Absence of provider-failure lines in Cloud Run is now real evidence.
+ *   2. THIN-LEDGER RETRY: if the first pass returns fewer than
+ *      MIN_LEDGER_SOURCES citable records or any provider fails, the whole
+ *      pass runs ONCE more after a short cool-off (rate limits are per-second)
+ *      and both passes merge. The result carries an AcademicChannelReport so
+ *      the caller can disclose the degraded search in the ledger block — the
+ *      writer prompt's integrity rule then surfaces it in the provenance note
+ *      instead of passing a starved ledger off as the full literature.
+ */
+
+/** Below this citable count the channel is treated as degenerate and retried. */
+export const MIN_LEDGER_SOURCES = 12;
+
+export interface AcademicChannelReport {
+  sources: ResearchSource[];
+  /** True when a retry pass ran or the final ledger still sits below MIN_LEDGER_SOURCES. */
+  degraded: boolean;
+  /** Per-provider counts of raw records returned across all passes (0 = contributed nothing). */
+  providerCounts: Record<string, number>;
+  /** Named provider failures ("semanticscholar: s2_rate_limited"), across all passes. */
+  failures: string[];
+  /** 0 or 1 — the thin-ledger/failure gate runs at most one extra pass. */
+  retryPasses: number;
+}
+
 export interface AcademicSearchOptions {
   /** Number of results per API (default 15 each). */
   perProvider?: number;
@@ -990,66 +1047,176 @@ export function capProviderDiverse(
 }
 
 /**
- * Run the academic channel for one query: all six providers in parallel
+ * Run the academic channel for one query: all seven providers in parallel
  * (Promise.allSettled — one failing provider NEVER removes its data from the
- * merge; a failed provider yields [] and nothing else), merged by DOI,
- * filtered to citable records, capped provider-diverse (default 20).
+ * merge), each contribution and failure NAMED in the logs (2026-11-30: the
+ * silent-allSettled gap hid exactly which providers starved a run), merged
+ * by DOI, filtered to citable records, capped provider-diverse (default 20).
  */
 export async function searchAcademicSources(
   query: string,
   options: AcademicSearchOptions = {},
 ): Promise<ResearchSource[]> {
+  return (await runSingleQuery(query, options)).results;
+}
+
+const ACADEMIC_PROVIDERS = [
+  { name: "openalex", search: (q: string, n: number) => openAlexSearch(q, n) },
+  { name: "semanticscholar", search: (q: string, n: number) => semanticScholarSearch(q, n) },
+  { name: "eric", search: (q: string, n: number) => ericSearch(q, n) },
+  { name: "crossref", search: (q: string, n: number) => crossrefSearch(q, n) },
+  { name: "pubmed", search: (q: string, n: number) => pubMedSearch(q, n) },
+  { name: "springer", search: (q: string, n: number) => springerSearch(q, n) },
+  { name: "core", search: (q: string, n: number) => coreSearch(q, n) },
+] as const;
+
+/** Result of one provider batch: capped records + named telemetry. */
+interface ProviderBatchOutcome {
+  results: ResearchSource[];
+  counts: Record<string, number>;
+  failures: string[];
+}
+
+async function runSingleQuery(
+  query: string,
+  options: AcademicSearchOptions,
+): Promise<ProviderBatchOutcome> {
   const perProvider = options.perProvider ?? 15;
-  const results = await Promise.allSettled([
-    openAlexSearch(query, perProvider),
-    semanticScholarSearch(query, perProvider),
-    ericSearch(query, perProvider),
-    crossrefSearch(query, perProvider),
-    pubMedSearch(query, perProvider),
-    springerSearch(query, perProvider),
-    coreSearch(query, perProvider),
-  ]);
-  const groups = results.map((r) => (r.status === "fulfilled" ? r.value : []));
+  const settled = await Promise.allSettled(
+    ACADEMIC_PROVIDERS.map((p) => p.search(query, perProvider)),
+  );
+  const counts: Record<string, number> = {};
+  const failures: string[] = [];
+  const groups: ResearchSource[][] = [];
+  const contributions: string[] = [];
+  settled.forEach((r, i) => {
+    const name = ACADEMIC_PROVIDERS[i].name;
+    if (r.status === "fulfilled") {
+      counts[name] = r.value.length;
+      contributions.push(`${name}=${r.value.length}`);
+      groups.push(r.value);
+    } else {
+      const reason = String((r.reason as Error | undefined)?.message ?? r.reason ?? "unknown").slice(0, 120);
+      counts[name] = 0;
+      failures.push(`${name}: ${reason}`);
+      console.error(
+        `research-sources: ${name} FAILED on "${query.slice(0, 80)}" — ${reason}`,
+      );
+      groups.push([]);
+    }
+  });
+  console.info(
+    `research-sources: query "${query.slice(0, 80)}" — ${contributions.join(" ") || "no enabled provider returned data"}`,
+  );
   const merged = mergeByDoi(...groups);
-  return capProviderDiverse(merged, 20, { recencyFirst: options.recencyFirst });
+  return {
+    results: capProviderDiverse(merged, 20, { recencyFirst: options.recencyFirst }),
+    counts,
+    failures,
+  };
 }
 
 /**
  * Run the academic channel for MULTIPLE queries (e.g. derived from a real
- * transcript by query extraction). Each query hits all six providers; results
- * are merged by DOI and deduped, then capped at maxResults (default 60).
- * When a year window is requested: records outside the window are dropped
- * FIRST, but if that filter yields fewer than 5 records the unfiltered set
- * is kept (recency-ranked) instead — an over-narrow window must not empty
- * the ledger, and out-of-window records carry their years so the model can
- * disclose the gap honestly.
+ * transcript by query extraction), with named per-provider telemetry, the
+ * thin-ledger retry gate, and a report. Each query hits all seven providers;
+ * results are merged by DOI and deduped, then capped at maxResults (default
+ * 60). When a year window is requested: records outside the window are
+ * dropped FIRST, but if that filter yields fewer than 5 records the
+ * unfiltered set is kept (recency-ranked) instead — an over-narrow window
+ * must not empty the ledger, and out-of-window records carry their years so
+ * the model can disclose the gap honestly.
  */
-export async function searchAcademicSourcesMulti(
+export async function searchAcademicSourcesMultiReported(
   queries: string[],
   options: AcademicSearchOptions = {},
-): Promise<ResearchSource[]> {
+): Promise<AcademicChannelReport> {
   const unique = [...Array.from(new Set(queries.map((q) => q.trim()).filter(Boolean)))];
-  if (unique.length === 0) return [];
-  const perProvider = options.perProvider ?? 15;
-  const settled = await Promise.allSettled(
-    unique.map((q) => searchAcademicSources(q, { perProvider, recencyFirst: options.recencyFirst })),
-  );
-  const all: ResearchSource[] = [];
-  for (const r of settled) {
-    if (r.status === "fulfilled") all.push(...r.value);
+  if (unique.length === 0) {
+    return { sources: [], degraded: false, providerCounts: {}, failures: [], retryPasses: 0 };
   }
-  const merged = mergeByDoi(all);
+
+  const runPass = () =>
+    Promise.all(
+      unique.map((q) => runSingleQuery(q, { perProvider: options.perProvider ?? 15, recencyFirst: options.recencyFirst })),
+    );
+
+  /** Aggregate every provider batch of every pass into one report shape. */
+  const aggregate = (allOutcomes: ProviderBatchOutcome[][]) => {
+    const counts: Record<string, number> = {};
+    const failures: string[] = [];
+    const recordGroups: ResearchSource[][] = [];
+    for (const outcomes of allOutcomes) {
+      for (const outcome of outcomes) {
+        for (const [name, n] of Object.entries(outcome.counts)) {
+          // Best pass per provider: a retry that fixes a rate-limited provider
+          // must not leave its earlier zero mask real contributions.
+          counts[name] = Math.max(counts[name] ?? 0, n);
+        }
+        for (const f of outcome.failures) if (!failures.includes(f)) failures.push(f);
+        recordGroups.push(outcome.results);
+      }
+    }
+    return { counts, failures, recordGroups };
+  };
+
+  let passes = [await runPass()];
+  let retryPasses = 0;
+  let agg = aggregate(passes);
+  let merged = mergeByDoi(...agg.recordGroups);
+  let citablePool = merged.filter((s) => s.citable).length;
+
+  if (citablePool < MIN_LEDGER_SOURCES || agg.failures.length > 0) {
+    // Thin ledger or a provider stumbled (rate limits are per-second) — cool
+    // off briefly and run ONE more full pass, merging both. Two passes cost
+    // a few seconds worst case and only fire when the first pass starved.
+    await new Promise<void>((resolve) => setTimeout(resolve, 1200));
+    retryPasses = 1;
+    passes = [...passes, await runPass()];
+    agg = aggregate(passes);
+    merged = mergeByDoi(...agg.recordGroups);
+    citablePool = merged.filter((s) => s.citable).length;
+  }
+
   const cap = options.maxResults ?? 60;
   const hasWindow = typeof options.yearFrom === "number" && typeof options.yearTo === "number";
+  let sources: ResearchSource[];
   if (hasWindow) {
     const inWindow = merged.filter(
       (s) => s.year != null && s.year >= (options.yearFrom as number) && s.year <= (options.yearTo as number),
     );
     if (inWindow.length >= 5) {
-      return capProviderDiverse(inWindow, cap, { recencyFirst: true });
+      sources = capProviderDiverse(inWindow, cap, { recencyFirst: true });
+    } else {
+      // Over-narrow window: keep the unfiltered set rather than empty the
+      // ledger; out-of-window records carry their years for honest disclosure.
+      sources = capProviderDiverse(merged, cap, { recencyFirst: true });
     }
+  } else {
+    sources = capProviderDiverse(merged, cap, { recencyFirst: options.recencyFirst === true });
   }
-  return capProviderDiverse(merged, cap, { recencyFirst: hasWindow || options.recencyFirst === true });
+
+  const degraded = agg.failures.length > 0 || citablePool < MIN_LEDGER_SOURCES;
+  console.info(
+    `research-sources: ledger ${sources.length} sources (citable pool ${citablePool}` +
+      `${hasWindow ? `, window ${options.yearFrom}–${options.yearTo}` : ""}, providers ` +
+      `${Object.entries(agg.counts).map(([name, n]) => `${name}=${n}`).join(" ") || "none"}` +
+      `${retryPasses ? `; ${retryPasses} retry pass` : ""})${degraded ? " — DEGRADED" : ""}`,
+  );
+
+  return { sources, degraded, providerCounts: agg.counts, failures: agg.failures, retryPasses };
+}
+
+/**
+ * Back-compat wrapper: the research_forms routes and CE export consumed the
+ * bare source array before the 2026-11-30 telemetry work; both now use the
+ * Reported variant for disclosure, but the bare shape stays valid.
+ */
+export async function searchAcademicSourcesMulti(
+  queries: string[],
+  options: AcademicSearchOptions = {},
+): Promise<ResearchSource[]> {
+  return (await searchAcademicSourcesMultiReported(queries, options)).sources;
 }
 
 /** Format the merged ledger for prompt injection. */

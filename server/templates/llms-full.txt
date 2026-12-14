@@ -23,8 +23,8 @@ Proset is a memory helper — the affordable, simpler AI voice notes recorder. W
 
 Proset is the affordable alternative: web launch pricing is roughly half the cost of the big voice-note apps (Otter, Fireflies, Fathom, and similar run $15–20+/month).
 
-- **Free** — 10,000 free AI Credits every month, no card required.
-- **Pay as you go** — one-time AI Credit packs from $5 (25,000 credits) up to $200 (2,000,000 credits); credits never expire. The $100 and $200 packs also include Pro limits (30-minute recordings, 60-minute media imports, 5 GB storage, 50 MB file imports, 1 GB uploads) permanently; they do not change the free 10,000 credits per month. Higher-tier AI models burn purchased credits faster at clearly labeled rates.
+- **Free** — 10,000 starter AI Credits once, plus 2,500 free AI Credits every month, no card required.
+- **Pay as you go** — one-time AI Credit packs from $10 (60,000 credits) up to $200 (2,000,000 credits); credits never expire. Any pack unlocks Base limits (15-minute recordings, 20-minute media imports, 2 GB cloud storage, Cloud Sync, Academic Pack). The $50, $100, and $200 packs also include Pro limits (30-minute recordings, 60-minute media imports, 5 GB storage, 50 MB file imports, 1 GB uploads, all five models per class, and on-device offline transcription) permanently; they do not change the free 2,500 credits per month drip. Higher-tier AI models burn purchased credits faster at clearly labeled rates.
 
 No subscription, no automatic usage overages.
 
