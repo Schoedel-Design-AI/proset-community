@@ -1,5 +1,6 @@
 import sgMail from "@sendgrid/mail";
 import sgClient from "@sendgrid/client";
+import { promises as dns } from "node:dns";
 import { createCustomerConversation } from "./freescout-sync";
 
 const SENDGRID_API_KEY = process.env.SENDGRID_API_KEY;
@@ -8,6 +9,38 @@ const FROM_NAME = "Proset Notes";
 const SUPPORT_EMAIL = "support@proset.ai";
 
 let initialized = false;
+
+/**
+ * Acknowledgement emails are the only place the app writes to an address a
+ * stranger supplied. When that address is forged or dead, the bounce comes
+ * back into support@ and FreeScout turns it into a ticket — a 14-ticket bounce
+ * storm on 2026-11-27 came from exactly this. Check the domain can receive
+ * mail before sending, and cache the answer: a domain's MX does not change
+ * minute to minute, and this runs on a public endpoint.
+ */
+const mailDomainCache = new Map<string, { ok: boolean; at: number }>();
+const MAIL_DOMAIN_TTL_MS = 6 * 60 * 60 * 1000;
+
+export async function domainCanReceiveMail(email: string): Promise<boolean> {
+  const domain = email.split("@")[1]?.toLowerCase().trim();
+  if (!domain) return false;
+  const cached = mailDomainCache.get(domain);
+  if (cached && Date.now() - cached.at < MAIL_DOMAIN_TTL_MS) return cached.ok;
+  let ok = false;
+  try {
+    ok = (await dns.resolveMx(domain)).length > 0;
+  } catch {
+    // RFC 5321 allows delivery to an A/AAAA record when no MX exists.
+    try {
+      await dns.resolve4(domain);
+      ok = true;
+    } catch {
+      ok = false;
+    }
+  }
+  mailDomainCache.set(domain, { ok, at: Date.now() });
+  return ok;
+}
 
 function ensureInitialized(): boolean {
   if (!SENDGRID_API_KEY) {
@@ -453,6 +486,13 @@ export async function sendSupportAcknowledgmentEmail(opts: {
   message: string;
 }): Promise<boolean> {
   if (!ensureInitialized()) return false;
+
+  // Never write to an address whose domain cannot receive mail: the bounce
+  // lands in support@ and FreeScout turns it into a ticket.
+  if (!(await domainCanReceiveMail(opts.email))) {
+    console.warn(`Support ack skipped: sender domain cannot receive mail (${opts.email.split("@")[1] || "?"})`);
+    return false;
+  }
 
   const { name, email, subject, category, message } = opts;
   const firstName = name.split(" ")[0] || name;
