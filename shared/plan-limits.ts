@@ -211,6 +211,7 @@ export function getPlanFeatures(tier: SubscriptionTier, language: string = "en")
           "2 GB de almacenamiento en la nube",
           "Importación de archivos (25 MB)",
           "Todos los tipos de conversión",
+          "Paquete Académico incluido",
           "Sincronización en la nube incluida",
         ]
       : [
@@ -220,6 +221,7 @@ export function getPlanFeatures(tier: SubscriptionTier, language: string = "en")
           "2 GB cloud storage",
           "File import (25 MB)",
           "All conversion types",
+          "Academic Pack included",
           "Cloud Sync included",
         ];
   }
@@ -231,6 +233,8 @@ export function getPlanFeatures(tier: SubscriptionTier, language: string = "en")
         "5 GB de almacenamiento en la nube",
         "Importación de archivos (50 MB)",
         "Todos los tipos de conversión",
+        "Los 5 modelos + transcripción sin conexión",
+        "Paquete Académico incluido",
         "Sincronización en la nube incluida",
         "Soporte prioritario",
       ]
@@ -241,6 +245,8 @@ export function getPlanFeatures(tier: SubscriptionTier, language: string = "en")
         "5 GB cloud storage",
         "File import (50 MB)",
         "All conversion types",
+        "All 5 models + offline transcription",
+        "Academic Pack included",
         "Cloud Sync included",
         "Priority support",
       ];

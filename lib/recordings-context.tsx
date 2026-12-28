@@ -5,6 +5,8 @@ import { useAuth } from "./auth-context";
 import { getAudioUploadMetadata } from "./audio-upload-metadata";
 import { cachedTranscriptionLanguagePref, resolveTranscriptionLanguage } from "./transcription-language";
 import { getTranscriptionText, hasTranscriptionContent } from "./recording-api";
+import { removeUseCaseDataForRecording } from "./use-case-storage";
+import { loopPlaybackStorageKey } from "@shared/recording-loop-playback";
 import { getApiUrl, getAuthHeaders } from "./query-client";
 import {
   normalizeRecordingTransferFields,
@@ -443,6 +445,8 @@ export function RecordingsProvider({ children }: { children: ReactNode }) {
     });
 
     AsyncStorage.removeItem(`@voicenote_draft_${id}`).catch(() => {});
+    AsyncStorage.removeItem(loopPlaybackStorageKey(id, user?.id)).catch(() => {});
+    void removeUseCaseDataForRecording(id, user?.id);
 
     if (canUseCloud) {
       try {
@@ -453,7 +457,7 @@ export function RecordingsProvider({ children }: { children: ReactNode }) {
         console.warn("Server delete failed:", e);
       }
     }
-  }, [canUseCloud, saveLocal]);
+  }, [canUseCloud, saveLocal, user?.id]);
 
   const addConversion = useCallback(async (recordingId: string, conversion: Conversion) => {
     setRecordings((prev) => {

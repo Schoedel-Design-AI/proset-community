@@ -1062,7 +1062,7 @@ ${transcript.trim().slice(0, 4000)}`,
               const statusNote = academicChannel.degraded
                 ? ` SEARCH STATUS: the academic search was DEGRADED this run${academicChannel.retryPasses ? " after a retry pass" : ""}${academicChannel.failures.length ? `; provider failures: ${academicChannel.failures.join("; ")}` : ""}. The ledger below may be far below the usual breadth; disclose this limitation plainly in the provenance note instead of treating it as complete coverage.`
                 : "";
-              webResearchContext += `\n\n---\nACADEMIC SOURCES (peer-reviewed literature from OpenAlex, Semantic Scholar, ERIC, Crossref, PubMed, CORE, and Springer — the only academic source material available; cite only metadata present here).${windowNote}${statusNote}\n${academicLedger}\n\nFor every source, report only metadata visible above: authors, exact title, publication, date, DOI or canonical URL, source type, peer-review status when verifiable, and the specific claim it supports. Never invent or autocomplete a detail.`;
+              webResearchContext += `\n\n---\nACADEMIC SOURCES (peer-reviewed literature from OpenAlex, Semantic Scholar, ERIC, Crossref, PubMed, CORE, Springer, and Consensus — the only academic source material available; cite only metadata present here).${windowNote}${statusNote}\n${academicLedger}\n\nFor every source, report only metadata visible above: authors, exact title, publication, date, DOI or canonical URL, source type, peer-review status when verifiable, and the specific claim it supports. Never invent or autocomplete a detail.`;
             }
           } catch (academicErr) {
             console.error("Academic source step failed (non-fatal):", academicErr);

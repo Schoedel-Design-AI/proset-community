@@ -50,7 +50,7 @@ MAIN_SHARED = {
 
 REASONS = {
     "tests/lib/conversion-availability.test.ts":
-        "CE has no super admin, so the unshipped-pack preview assertion has no role to preview with",
+        "the CE ships no Saint Pack and has no super-admin surface; the CE test override states the CE contract",
     "tests/lib/native-routes.test.ts":
         "the CE registers fewer native screens than main; the route-table parity assertion compares against main's list",
     "tests/server/ai-customization-prompts.test.ts":

@@ -59,6 +59,7 @@ import {
 // Cloud-only transcription — local whisper preview disconnected
 import { useResponsiveLayout, contentColumnRightInset } from "@/lib/useResponsiveLayout";
 import { useLanguage } from "@/lib/i18n";
+import { useRecordingLoopPlayback } from "@/lib/recording-loop-playback";
 import { useTextScale, sf, type TextScale } from "@/lib/typography";
 import ConversionContent from "@/components/ConversionContent";
 import ProcessingAnimation from "@/components/ProcessingAnimation";
@@ -343,6 +344,7 @@ function revealFieldAboveKeyboard({
 // is offered (Barry's rule: retry up to two times, then fall back).
 const MAX_CLOUD_TRANSCRIPTION_ATTEMPTS = 3;
 
+
 export default function RecordingDetailScreen() {
   const { id, mode, tab } = useLocalSearchParams<{ id: string; mode?: string; tab?: string }>();
   const insets = useSafeAreaInsets();
@@ -372,6 +374,7 @@ export default function RecordingDetailScreen() {
   const ts = useTextScale();
   const styles = useMemo(() => makeStyles(ts), [ts]);
   const webTopInset = Platform.OS === "web" ? 67 : 0;
+  const { user } = useAuth();
 
   const exportFormatKeys: Record<string, string> = {
     txt: "export.plainText",
@@ -388,6 +391,17 @@ export default function RecordingDetailScreen() {
   const [visualizerTick, setVisualizerTick] = useState(0);
   const [waveformWidth, setWaveformWidth] = useState(0);
   const soundRef = useRef<Audio.Sound | null>(null);
+  const { loopPlayback, loopPlaybackRef, toggleLoopPlayback, waitForHydration } =
+    useRecordingLoopPlayback(id, user?.id);
+  const [isAudioPreparing, setIsAudioPreparing] = useState(false);
+  const hasPlayableAudio = Boolean(recording?.audioUri && resolveBucketUri(recording.audioUri));
+  const loopToggleDisabled = !hasPlayableAudio || isAudioPreparing;
+
+  useEffect(() => {
+    if (soundRef.current) {
+      soundRef.current.setLoopAsync(loopPlayback).catch(() => {});
+    }
+  }, [loopPlayback]);
 
   useEffect(() => {
     if (!isPlaying) return;
@@ -595,7 +609,6 @@ export default function RecordingDetailScreen() {
   const [showProAccessModal, setShowProAccessModal] = useState(false);
   const [proAccessInfo, setProAccessInfo] = useState<{ actionType: string; unitCost: number; costSoFar: number; pricing: { transcription: number; conversion: number }; onConfirm: () => void } | null>(null);
 
-  const { user } = useAuth();
 
   // Keyboard height drives both the scroll padding and the field reveal (#198).
   useEffect(() => {
@@ -1671,8 +1684,14 @@ export default function RecordingDetailScreen() {
     }
   };
 
+  const handleToggleLoopPlayback = () => {
+    if (loopToggleDisabled) return;
+    toggleLoopPlayback();
+  };
+
   const playAudio = async () => {
     try {
+      await waitForHydration();
       // If we already have a loaded sound, toggle play/pause
       if (soundRef.current) {
         const status = await soundRef.current.getStatusAsync();
@@ -1710,24 +1729,30 @@ export default function RecordingDetailScreen() {
       }
 
       setIsPlaying(true);
-      const { sound } = await Audio.Sound.createAsync(
-        { uri: audioPlaybackUri },
-        { shouldPlay: true },
-        (status) => {
-          if (status.isLoaded) {
-            setPlaybackPosition(status.positionMillis / 1000);
-            if (status.durationMillis && status.durationMillis > 0) {
-              setPlaybackDuration(status.durationMillis / 1000);
-            }
-            setIsPlaying(status.isPlaying);
-            if (status.didJustFinish) {
-              setIsPlaying(false);
-              setPlaybackPosition(0);
+      setIsAudioPreparing(true);
+      try {
+        const { sound } = await Audio.Sound.createAsync(
+          { uri: audioPlaybackUri },
+          { shouldPlay: true, loop: loopPlaybackRef.current },
+          (status) => {
+            if (status.isLoaded) {
+              setPlaybackPosition(status.positionMillis / 1000);
+              if (status.durationMillis && status.durationMillis > 0) {
+                setPlaybackDuration(status.durationMillis / 1000);
+              }
+              setIsPlaying(status.isPlaying);
+              if (status.didJustFinish) {
+                setIsPlaying(false);
+                setPlaybackPosition(0);
+              }
             }
           }
-        }
-      );
-      soundRef.current = sound;
+        );
+        soundRef.current = sound;
+        sound.setLoopAsync(loopPlaybackRef.current).catch(() => {});
+      } finally {
+        setIsAudioPreparing(false);
+      }
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     } catch (err) {
       console.error("Playback error:", err);
@@ -3255,6 +3280,25 @@ export default function RecordingDetailScreen() {
                     {formatDuration(playbackPosition)} / {formatDuration(effectiveDuration)}
                   </Text>
                   <View style={styles.playerActions}>
+                    <Pressable
+                      onPress={handleToggleLoopPlayback}
+                      disabled={loopToggleDisabled}
+                      hitSlop={8}
+                      style={[
+                        styles.playerActionBtn,
+                        loopPlayback && styles.playerActionBtnActive,
+                        loopToggleDisabled && { opacity: 0.45 },
+                      ]}
+                      accessibilityLabel={t("a11y.loopPlayback")}
+                      accessibilityHint={t("a11y.loopPlaybackHint")}
+                      accessibilityRole="switch"
+                      accessibilityState={{ checked: loopPlayback, disabled: loopToggleDisabled }}
+                      aria-checked={loopPlayback}
+                      aria-disabled={loopToggleDisabled}
+                      testID="loop-button"
+                    >
+                      <Feather name="repeat" size={16} color={loopPlayback ? Colors.primary : Colors.textSecondary} />
+                    </Pressable>
                     <Pressable onPress={handleShareRecording} hitSlop={8} style={styles.playerActionBtn} accessibilityLabel={t("common.share")} accessibilityRole="button">
                       <Feather name="share" size={16} color={Colors.textSecondary} />
                     </Pressable>
@@ -5381,6 +5425,11 @@ const makeStyles = (ts: TextScale) => StyleSheet.create({
     backgroundColor: Colors.surfaceHighlight,
     justifyContent: "center",
     alignItems: "center",
+  },
+  playerActionBtnActive: {
+    backgroundColor: Colors.primary + "22",
+    borderWidth: 2,
+    borderColor: Colors.primary,
   },
   transcriptActions: {
     flexDirection: "row",

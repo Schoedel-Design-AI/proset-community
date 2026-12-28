@@ -18,6 +18,12 @@ export interface ConversionSourceInput {
   transcript?: string | null;
   customText?: string | null;
   attachments?: ConversionSourceAttachment[] | null;
+  /**
+   * The question a use-case card showed before the take. It is context for
+   * the model, not part of the user's transcript and never a system-prompt
+   * replacement.
+   */
+  promptText?: string | null;
 }
 
 function appendSection(sections: string[], label: string, text?: string | null) {
@@ -36,9 +42,11 @@ export function buildConversionSource({
   transcript,
   customText,
   attachments,
+  promptText,
 }: ConversionSourceInput): string {
   const sections: string[] = [];
 
+  appendSection(sections, "PROMPT THE USER ANSWERED", promptText);
   appendSection(sections, "VOICE TRANSCRIPT", transcript);
   appendSection(sections, "ADDITIONAL CONTEXT FROM USER", customText);
 

@@ -48,7 +48,6 @@ const PROTECTED_SEGMENTS = new Set<string | undefined>([
   "admin",
   "choose-plan",
   "settings",
-  "refund",
   "mfa-setup",
   "force-change-password",
   "verify-email",

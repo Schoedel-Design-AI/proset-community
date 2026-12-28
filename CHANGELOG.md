@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Public-facing surfaces now display the app name as "Proset Notes" (internal identifiers unchanged).
 
 ### Added
+- **Loop playback for recordings**: the recording detail player now has a loop toggle on web, Android, and iOS. The preference is saved per recording and per account on the device; Android and iOS loop natively via the patched `react-native-nitro-sound` `setLooping` bridge (no restart gap or repeated network fetch), while web uses the media element’s `loop` flag.
 - **App version in Settings → Account**: the Account screen now shows the running app version (same source the feedback tickets use), so "what version are you on?" is answerable inside the app.
 - **Operator credit grant/revoke**: admins can adjust a user's AI Credits from the admin panel ("Adjust credits" on each user row). Positive amounts land in the persisting purchased bucket; negative amounts revoke with a zero clamp — through the same ledger real purchases use, never a raw overwrite.
 - **Spending cap enforcement**: the monthly spending cap is now actually enforced at both charge gates (transcription includes its up-front cost; the conversion gate stops the next conversion at the cap). The client message points to support instead of a missing Settings screen.

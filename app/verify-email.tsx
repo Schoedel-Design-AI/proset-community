@@ -22,7 +22,7 @@ import {
   reloadFirebaseSession,
 } from "@/lib/firebase-auth-client";
 import { resolveVerificationOutcome } from "@/lib/verification-outcome";
-import { validateEmailAddress } from "@shared/email-validation";
+import { validateEmailAddress, getEmailValidationErrorKey } from "@shared/email-validation";
 
 // How long "Verification Successful" stays on screen before the app hands off.
 // Long enough to read the confirmation, short enough not to feel like a wait.
@@ -38,6 +38,8 @@ type VerifyState =
   | "working"
   // Applied and confirmed — the app is handing off.
   | "success"
+  // Signed in and already verified: no resend is needed.
+  | "already-verified"
   // Nothing was applied, or the link was dead: offer the resend path.
   | "action-needed";
 
@@ -50,7 +52,9 @@ export default function VerifyEmailScreen() {
   const ts = useTextScale();
   const styles = useMemo(() => makeStyles(ts), [ts]);
 
-  const [state, setState] = useState<VerifyState>(params.oobCode ? "working" : "action-needed");
+  const [state, setState] = useState<VerifyState>(
+    params.oobCode ? "working" : user?.emailVerified ? "already-verified" : "action-needed",
+  );
   const [error, setError] = useState("");
   const [email, setEmail] = useState(user?.email ?? "");
   const [resendLoading, setResendLoading] = useState(false);
@@ -141,6 +145,12 @@ export default function VerifyEmailScreen() {
     if (user?.email && !email) setEmail(user.email);
   }, [user?.email, email]);
 
+  useEffect(() => {
+    if (!params.oobCode && state === "action-needed" && user?.emailVerified) {
+      setState("already-verified");
+    }
+  }, [params.oobCode, state, user?.emailVerified]);
+
   // A signed-in identity can finish verification elsewhere (the inbox link in
   // another tab/browser/device). Poll quietly, then hand off.
   useEffect(() => {
@@ -156,12 +166,16 @@ export default function VerifyEmailScreen() {
     };
   }, [state, user, refreshUser, router]);
 
+  const handleBackToLogin = useCallback(() => {
+    router.replace("/login");
+  }, [router]);
+
   const handleResend = useCallback(async () => {
     const cleanEmail = email.trim().toLowerCase();
     const validation = validateEmailAddress(cleanEmail);
     if (!validation.valid) {
       setResendSent(false);
-      setError(validation.error || t("verifyEmail.emailRequired"));
+      setError(t(getEmailValidationErrorKey(validation) as any, { email: validation.suggestedEmail ?? "" }));
       return;
     }
 
@@ -198,6 +212,7 @@ export default function VerifyEmailScreen() {
   }, [email, t]);
 
   const success = state === "success";
+  const alreadyVerified = state === "already-verified";
   const working = state === "working";
 
   return (
@@ -210,24 +225,30 @@ export default function VerifyEmailScreen() {
         },
       ]}
     >
-      <View style={styles.card} testID={success ? "verify-email-success" : "verify-email-card"}>
+      <View style={styles.card} testID={success ? "verify-email-success" : alreadyVerified ? "verify-email-already-verified" : "verify-email-card"}>
         <View style={styles.header}>
           <Feather
-            name={success ? "check-circle" : "mail"}
+            name={success || alreadyVerified ? "check-circle" : "mail"}
             size={40}
-            color={success ? Colors.success : Colors.primary}
+            color={success || alreadyVerified ? Colors.success : Colors.primary}
           />
           <Text style={styles.title} accessibilityRole="header">
-            {success ? t("verifyEmail.successTitle") : t("verifyEmail.title")}
+            {success
+              ? t("verifyEmail.successTitle")
+              : alreadyVerified
+                ? t("verifyEmail.alreadyVerifiedTitle")
+                : t("verifyEmail.title")}
           </Text>
           <Text style={styles.description}>
             {success
               ? t(successBody as "verifyEmail.successBody")
-              : working
-                ? t("verifyEmail.working")
-                : user?.email
-                  ? t("verifyEmail.sentTo", { email: user.email })
-                  : t("verifyEmail.sentGeneric")}
+              : alreadyVerified
+                ? t("verifyEmail.alreadyVerifiedBody")
+                : working
+                  ? t("verifyEmail.working")
+                  : user?.email
+                    ? t("verifyEmail.sentTo", { email: user.email })
+                    : t("verifyEmail.sentGeneric")}
           </Text>
           {working ? <ActivityIndicator color={Colors.primary} style={styles.workingIndicator} /> : null}
         </View>
@@ -246,7 +267,7 @@ export default function VerifyEmailScreen() {
           </View>
         ) : null}
 
-        {!success ? (
+        {!success && !alreadyVerified ? (
           <>
             <View style={styles.tipContainer}>
               <Feather name="info" size={16} color={Colors.textSecondary} />
@@ -294,7 +315,29 @@ export default function VerifyEmailScreen() {
 
         {/* Only a signed-in identity has anything to sign out of — the mailbox
             link is opened without a session, and a "Sign Out" there is nonsense. */}
-        {!success && user ? (
+        {alreadyVerified ? (
+          <Pressable
+            onPress={() => router.replace("/")}
+            style={styles.primaryButton}
+            accessibilityRole="button"
+            testID="verify-email-continue"
+          >
+            <Text style={styles.primaryButtonText}>{t("verifyEmail.continue")}</Text>
+          </Pressable>
+        ) : null}
+
+        {!success && !alreadyVerified && !user ? (
+          <Pressable
+            onPress={handleBackToLogin}
+            style={styles.backToLoginButton}
+            accessibilityRole="button"
+            testID="verify-email-back-to-login"
+          >
+            <Text style={styles.backToLoginText}>{t("login.backToSignIn")}</Text>
+          </Pressable>
+        ) : null}
+
+        {!success && !alreadyVerified && user ? (
           <Pressable
             onPress={() => void logout()}
             style={styles.logoutButton}
@@ -433,6 +476,17 @@ const makeStyles = (ts: TextScale) =>
     },
     buttonDisabled: {
       opacity: 0.6,
+    },
+    backToLoginButton: {
+      marginTop: 16,
+      alignItems: "center",
+      minHeight: 44,
+      justifyContent: "center",
+    },
+    backToLoginText: {
+      fontSize: sf(14, ts),
+      fontFamily: "Inter_500Medium",
+      color: Colors.primary,
     },
     logoutButton: {
       marginTop: 16,

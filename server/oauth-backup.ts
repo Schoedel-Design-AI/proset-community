@@ -231,6 +231,11 @@ export function generateAuthorizationUrl(userId: string, provider: string, retur
     params.set("scope", config.scopes.join(" "));
   }
 
+  // Microsoft ignores access_type; offline access comes from the offline_access scope.
+  if (provider === "onedrive") {
+    params.delete("access_type");
+  }
+
   // Dropbox uses token_access_type instead of access_type
   if (provider === "dropbox") {
     params.delete("access_type");
@@ -317,7 +322,7 @@ export async function handleOAuthCallback(
 export async function refreshAccessToken(
   provider: string,
   refreshToken: string
-): Promise<{ accessToken: string; expiresAt: number }> {
+): Promise<{ accessToken: string; expiresAt: number; refreshToken?: string }> {
   const config = getProviderConfig(provider);
   if (!config) throw new Error(`No OAuth config for provider: ${provider}`);
 
@@ -343,5 +348,7 @@ export async function refreshAccessToken(
   return {
     accessToken: data.access_token,
     expiresAt: Date.now() + (data.expires_in || 3600) * 1000,
+    // Microsoft rotates refresh tokens on every refresh; Google does not send one.
+    refreshToken: typeof data.refresh_token === "string" && data.refresh_token ? data.refresh_token : undefined,
   };
 }

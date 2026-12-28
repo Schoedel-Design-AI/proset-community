@@ -108,8 +108,9 @@ function setupSecurityHeaders(app: express.Application) {
     "https://proset.ai",
     "https://identitytoolkit.googleapis.com",
     "https://securetoken.googleapis.com",
+    "https://cloudflareinsights.com",
   ];
-  const scriptSrc: string[] = ["'self'", "'unsafe-inline'", "https://challenges.cloudflare.com"];
+  const scriptSrc: string[] = ["'self'", "'unsafe-inline'", "https://challenges.cloudflare.com", "https://static.cloudflareinsights.com"];
   const frameSrc: string[] = ["'self'", "https://challenges.cloudflare.com"];
 
 
@@ -823,7 +824,7 @@ function configureWebAndLanding(app: express.Application) {
   // (proset-docs project via the edge router at /documentation*).
   // Kept as an explicit 404 for any direct Cloud Run origin hits.
   app.use("/documentation", (_req: Request, res: Response) => {
-    res.status(404).send("Documentation is served from https://proset.ai/documentation");
+    res.redirect(302, "https://proset.ai/documentation/");
   });
 
   const webDistPath = path.resolve(process.cwd(), "web-build");

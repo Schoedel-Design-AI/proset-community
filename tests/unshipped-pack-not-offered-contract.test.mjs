@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
  * short-circuited on `isSuperAdmin` before any module check.
  *
  * Both halves must stay in place:
- *   - server: UNSHIPPED_MODULES in server/usage-service.ts (tests/server/unshipped-modules-gate.test.ts)
+ *   - server: UNSHIPPED_MODULES in server/usage-service.ts (tests/server/saint-pack-shipping.test.ts)
  *   - client: lib/conversion-availability.ts, fed by /api/modules/self, which lists
  *     shipped modules only for every role.
  */
@@ -118,5 +118,35 @@ test("the recording convert menu cannot offer a pack that is not shipped", () =>
     picker,
     /\.filter\(\(pack\) => pack\.items\.length > 0\)/,
     "the picker must drop a pack section that has no items",
+  );
+});
+
+test("the CE's client unshipped mirror names exactly what the CE's server refuses", () => {
+  // CE value-drift pin. The CE does not ship the Saint Pack, so its
+  // lib/conversion-availability override must declare the same unshipped set as its
+  // own server/usage-service override. Main's copy of lib/conversion-availability is
+  // the one the CE would otherwise inherit, and main's set is empty (the pack shipped
+  // on main on 2026-12-25); an edit to either CE override without the other would
+  // publish a CE client that offers what the CE server refuses.
+  const CE_CLIENT = "scripts/ce-export/overrides/lib/conversion-availability.ts";
+  const CE_SERVER = "scripts/ce-export/overrides/server/usage-service.ts";
+  const unshipped = (file, name) => {
+    const match = read(file).match(new RegExp(String.raw`${name}[^=]*=\s*new Set<string>\(\[([^\]]*)\]\)`));
+    assert.ok(match, `${file}: ${name} declaration not found`);
+    return match[1]
+      .split(",")
+      .map((entry) => entry.trim().replace(/^"|"$/g, ""))
+      .filter(Boolean)
+      .sort();
+  };
+  assert.deepEqual(
+    unshipped(CE_CLIENT, "UNSHIPPED_PACK_MODULES"),
+    unshipped(CE_SERVER, "UNSHIPPED_MODULES"),
+    "the CE client mirror must match the CE server's refused packs",
+  );
+  assert.equal(
+    unshipped(CE_CLIENT, "UNSHIPPED_PACK_MODULES").includes("saint"),
+    true,
+    "the CE does not ship the Saint Pack; its mirror must keep saying so",
   );
 });

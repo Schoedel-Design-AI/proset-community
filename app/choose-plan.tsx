@@ -131,7 +131,7 @@ function formatPrice(cents: number, language: string = "en") {
 export default function ChoosePlanScreen() {
   const insets = useSafeAreaInsets();
   const { user, refreshUser } = useAuth();
-  const { language } = useLanguage();
+  const { language, t } = useLanguage();
   const ts = useTextScale();
   const styles = useMemo(() => makeStyles(ts), [ts]);
   const [billingInterval, setBillingInterval] = useState<BillingInterval>("month");
@@ -143,6 +143,8 @@ export default function ChoosePlanScreen() {
   const [stateLoading, setStateLoading] = useState(true);
   const [offering, setOffering] = useState<PurchasesOffering | null>(null);
   const [billingEnabled, setBillingEnabled] = useState(true);
+  const [billingStatusFailed, setBillingStatusFailed] = useState(false);
+  const [billingReloadKey, setBillingReloadKey] = useState(0);
   const [planPurchasesEnabled, setPlanPurchasesEnabled] = useState(true);
   const [hasActivePaidSubscription, setHasActivePaidSubscription] = useState(false);
   const [hasActiveWebSubscription, setHasActiveWebSubscription] = useState(false);
@@ -272,16 +274,32 @@ export default function ChoosePlanScreen() {
       setStateLoading(true);
       try {
         const baseUrl = getApiUrl();
-        const billingStatus = await expoFetch(new URL(
-          Platform.OS === "web" ? "/api/stripe/status" : "/api/billing/status",
-          baseUrl,
-        ).toString(), {
-          credentials: "include",
-          headers: getAuthHeaders(),
-        }).then((response) => response.ok ? response.json() : { enabled: Platform.OS !== "web" }).catch(() => ({ enabled: Platform.OS !== "web" }));
-        const webBillingEnabled = Platform.OS !== "web" || billingStatus?.enabled !== false;
+        let billingStatus: any = null;
+        let statusFailed = false;
+        try {
+          const statusResponse = await expoFetch(new URL(
+            Platform.OS === "web" ? "/api/stripe/status" : "/api/billing/status",
+            baseUrl,
+          ).toString(), {
+            credentials: "include",
+            headers: getAuthHeaders(),
+          });
+          if (!statusResponse.ok) {
+            statusFailed = true;
+          } else {
+            billingStatus = await statusResponse.json().catch(() => {
+              statusFailed = true;
+              return null;
+            });
+            if (!billingStatus) statusFailed = true;
+          }
+        } catch {
+          statusFailed = true;
+        }
+        setBillingStatusFailed(statusFailed);
+        const webBillingEnabled = statusFailed ? true : Platform.OS !== "web" || billingStatus?.enabled !== false;
         setBillingEnabled(webBillingEnabled);
-        setPlanPurchasesEnabled(billingStatus?.planPurchasesEnabled !== false);
+        setPlanPurchasesEnabled(statusFailed ? true : billingStatus?.planPurchasesEnabled !== false);
         if (Platform.OS === "web") {
           const params = new URLSearchParams(window.location.search);
           const sessionId = params.get("session_id");
@@ -347,7 +365,7 @@ export default function ChoosePlanScreen() {
     };
 
     loadState();
-  }, [refreshUser, user?.id, language, applySubscriptionState]);
+  }, [refreshUser, user?.id, language, applySubscriptionState, billingReloadKey]);
 
   const findNativePackage = useCallback((plan: PublicTier, interval: BillingInterval): PurchasesPackage | undefined => {
     if (plan === "free") return undefined;
@@ -577,6 +595,7 @@ export default function ChoosePlanScreen() {
                 onPress={() => setBillingInterval(option.key)}
                 accessibilityRole="button"
                 accessibilityState={{ selected: isActive }}
+                aria-pressed={isActive}
               >
                 <Text style={[styles.intervalBtnText, isActive && styles.intervalBtnTextActive]}>{option.label}</Text>
                 {option.key === "year" && annualSaveLabel ? (
@@ -604,10 +623,36 @@ export default function ChoosePlanScreen() {
           </View>
         ) : null}
 
-        {Platform.OS === "web" && !billingEnabled ? (
+        {Platform.OS === "web" && billingStatusFailed ? (
+          <View style={styles.errorBanner}>
+            <Feather name="alert-circle" size={16} color={Colors.error} />
+            <Text style={styles.errorText}>
+              {language === "es"
+                ? "No pudimos cargar el estado de facturación. Revisa tu conexión e inténtalo de nuevo."
+                : "Couldn't load billing status. Check your connection and try again."}
+            </Text>
+            <Pressable
+              onPress={() => setBillingReloadKey((key) => key + 1)}
+              accessibilityRole="button"
+              accessibilityLabel={language === "es" ? "Reintentar" : "Retry"}
+              testID="retry-billing-status"
+              style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 8 }}
+            >
+              <Text style={{ color: Colors.primary, fontFamily: "Inter_600SemiBold", fontSize: sf(13, ts) }}>
+                {language === "es" ? "Reintentar" : "Retry"}
+              </Text>
+            </Pressable>
+          </View>
+        ) : null}
+
+        {Platform.OS === "web" && !billingEnabled && !billingStatusFailed ? (
           <View style={styles.errorBanner}>
             <Feather name="info" size={16} color={Colors.textSecondary} />
-            <Text style={styles.errorText}>{language === "es" ? "La facturación está desactivada en el sitio de pruebas. Usa proset.ai para suscripciones." : "Billing is disabled on the staging site. Use proset.ai for subscriptions."}</Text>
+            <Text style={styles.errorText}>
+              {typeof window !== "undefined" && window.location.hostname.startsWith("stage.")
+                ? (language === "es" ? "La facturación está desactivada en el sitio de pruebas. Usa proset.ai para suscripciones." : "Billing is disabled on the staging site. Use proset.ai for subscriptions.")
+                : (language === "es" ? "La facturación no está disponible en este momento." : "Billing is currently unavailable.")}
+            </Text>
           </View>
         ) : null}
 
@@ -688,7 +733,7 @@ export default function ChoosePlanScreen() {
               ? getAnnualSavings(plan.monthlyPrice, plan.yearlyPrice)
               : null;
             const showAnnualSavings = cardInterval === "year" && annualSavings !== null && planKey !== "free";
-            const billingUnavailable = planKey !== "free" && ((Platform.OS === "web" && !billingEnabled) || !planPurchasesEnabled);
+            const billingUnavailable = planKey !== "free" && ((Platform.OS === "web" && (!billingEnabled || billingStatusFailed)) || !planPurchasesEnabled);
             const isSecondaryAction = planKey !== "free" && planKey !== primaryPlanKey;
             // Effective monthly rate from the displayed yearly price so the
             // annual-savings anchor stays accurate.
@@ -973,6 +1018,18 @@ export default function ChoosePlanScreen() {
           </>
         ) : null}
 
+        <View style={styles.legalLinks} testID="choose-plan-legal-links">
+          <Pressable onPress={() => router.push("/terms")} accessibilityRole="link" testID="choose-plan-terms-link" style={styles.legalLink}>
+            <Text style={styles.legalLinkText}>{t("terms.title" as any)}</Text>
+          </Pressable>
+          <Pressable onPress={() => router.push("/refund")} accessibilityRole="link" testID="choose-plan-refund-link" style={styles.legalLink}>
+            <Text style={styles.legalLinkText}>{t("refund.title" as any)}</Text>
+          </Pressable>
+          <Pressable onPress={() => router.push("/privacy")} accessibilityRole="link" testID="choose-plan-privacy-link" style={styles.legalLink}>
+            <Text style={styles.legalLinkText}>{t("privacy.title" as any)}</Text>
+          </Pressable>
+        </View>
+
         {Platform.OS === "web" && billingEnabled ? <View style={styles.promoContainer}>
           <Text style={styles.promoTitle}>{language === "es" ? "¿Tienes un código promocional?" : "Have a promo code?"}</Text>
           <View style={styles.promoInputRow}>
@@ -1063,6 +1120,7 @@ function makeStyles(ts: TextScale) {
       alignItems: "center",
       paddingHorizontal: 18,
       paddingVertical: 10,
+      minHeight: 44,
       borderRadius: 10,
     },
     intervalBtnActive: {
@@ -1326,10 +1384,14 @@ function makeStyles(ts: TextScale) {
     },
     promoInputRow: {
       flexDirection: "row",
+      alignItems: "center",
       gap: 8,
+      width: "100%",
     },
     promoInput: {
       flex: 1,
+      minWidth: 0,
+      flexShrink: 1,
       backgroundColor: Colors.background,
       borderWidth: 1,
       borderColor: Colors.border,
@@ -1343,10 +1405,31 @@ function makeStyles(ts: TextScale) {
     promoButton: {
       backgroundColor: Colors.primary,
       borderRadius: 10,
-      paddingHorizontal: 16,
+      paddingHorizontal: 12,
       justifyContent: "center",
       alignItems: "center",
       minWidth: 80,
+      minHeight: 44,
+      flexShrink: 0,
+    },
+    legalLinks: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      justifyContent: "center",
+      alignItems: "center",
+      gap: 4,
+      paddingHorizontal: 8,
+    },
+    legalLink: {
+      minHeight: 44,
+      justifyContent: "center",
+      paddingHorizontal: 8,
+    },
+    legalLinkText: {
+      color: Colors.primary,
+      fontSize: sf(12, ts),
+      fontFamily: "Inter_500Medium",
+      textDecorationLine: "underline",
     },
     // Account state for a paying customer. Terse by design (no instructional
     // copy on the UI): the plan name, what it costs, and two actions.

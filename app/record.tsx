@@ -26,6 +26,10 @@ import { useAuth } from "@/lib/auth-context";
 import AvatarView from "@/components/AvatarView";
 import { useLanguage } from "@/lib/i18n";
 import { generateId, formatDuration } from "@/lib/utils";
+import { useRecordings } from "@/lib/recordings-context";
+import { setRecordingUseCaseLink, setUseCaseStorageScope } from "@/lib/use-case-storage";
+import { canUseUseCaseLibrary } from "@/lib/use-case-pilot";
+import { getUseCaseCard, localizedConversionTypeLabel } from "@/lib/use-cases";
 import { useResponsiveLayout } from "@/lib/useResponsiveLayout";
 import { useReducedMotion } from "@/lib/useReducedMotion";
 import { useTextScale, sf, type TextScale } from "@/lib/typography";
@@ -79,9 +83,10 @@ function buildBarsFromLevel(normalized: number): number[] {
 }
 
 export default function RecordScreen() {
-  const params = useLocalSearchParams<{ threadId?: string }>();
+  const params = useLocalSearchParams<{ threadId?: string; useCaseId?: string; useCaseType?: string }>();
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
+  const { updateRecording } = useRecordings();
   const layout = useResponsiveLayout();
   const reduceMotion = useReducedMotion();
   const { t, language } = useLanguage();
@@ -95,6 +100,14 @@ export default function RecordScreen() {
   const [drawerVisible, setDrawerVisible] = useState(false);
   const [showUpgradeHint, setShowUpgradeHint] = useState(false);
   const styles = useMemo(() => makeStyles(ts), [ts]);
+
+  const useCaseLibraryEnabled = canUseUseCaseLibrary(user?.role);
+  setUseCaseStorageScope(user?.id);
+  const useCase = useCaseLibraryEnabled ? getUseCaseCard(params.useCaseId) : undefined;
+  const useCaseTypeKey = useCase ? (params.useCaseType || useCase.typeKey) : undefined;
+  const useCaseDestination = useCaseTypeKey
+    ? localizedConversionTypeLabel(useCaseTypeKey, t)
+    : "";
 
   // The active-recording session is owned by the provider so it can survive
   // navigation (web today; mobile gated by the `persistentRecording` flag).
@@ -277,6 +290,17 @@ export default function RecordScreen() {
   useEffect(() => {
     if (completionVersion !== null && completionVersion !== seenCompletionRef.current) {
       seenCompletionRef.current = completionVersion;
+      if (useCase) {
+        const effectiveType = useCaseTypeKey || useCase.typeKey;
+        void setRecordingUseCaseLink(completionVersion, {
+          useCaseId: useCase.id,
+          typeKey: effectiveType,
+          promptEnabled: true,
+        });
+        void updateRecording(completionVersion, {
+          title: t(useCase.titleKey as any),
+        });
+      }
       if (params.threadId && user) {
         const destination = {
           pathname: "/thought-thread/[id]" as any,
@@ -299,10 +323,13 @@ export default function RecordScreen() {
       }
       router.replace({
         pathname: "/recording/[id]",
-        params: { id: completionVersion },
+        params: {
+          id: completionVersion,
+          ...(useCase ? { useCaseId: useCase.id, useCaseType: useCaseTypeKey } : {}),
+        },
       });
     }
-  }, [completionVersion, params.threadId, user]);
+  }, [completionVersion, params.threadId, t, updateRecording, useCase, useCaseTypeKey, user]);
 
   // Honor the persistentRecording feature flag on unmount. With flag OFF the
   // provider will discard the active session (legacy behavior); with flag ON
@@ -358,10 +385,14 @@ export default function RecordScreen() {
     confirmDiscardActiveRecording(() => {
       router.push({
         pathname: "/recording/[id]",
-        params: { id: generateId(), mode: "text" },
+        params: {
+          id: generateId(),
+          mode: "text",
+          ...(useCase ? { useCaseId: useCase.id, useCaseType: useCaseTypeKey } : {}),
+        },
       });
     });
-  }, [clearWebError, confirmDiscardActiveRecording]);
+  }, [clearWebError, confirmDiscardActiveRecording, useCase, useCaseTypeKey]);
 
   const handleStartRecording = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
@@ -482,6 +513,32 @@ export default function RecordScreen() {
             },
           ]}
         >
+          {useCase && layout.height >= 700 && (
+            <View style={styles.useCaseBanner} testID="record-use-case-banner">
+              <View style={styles.useCaseBannerHeader}>
+                <Feather name="grid" size={15} color={Colors.primary} />
+                <Text style={[styles.useCaseBannerTitle, { fontSize: ts.body2 }]} numberOfLines={1}>
+                  {t(useCase.titleKey as any)}
+                </Text>
+              </View>
+              <Text style={[styles.useCaseQuestion, { fontSize: ts.body }]} numberOfLines={3}>
+                {t(useCase.questionKey as any)}
+              </Text>
+              <Text style={[styles.useCaseDestination, { fontSize: ts.sm }]} numberOfLines={2}>
+                {t("useCases.destination" as any, { type: useCaseDestination })}
+                {" · "}
+                {t("useCases.rambleShort" as any)}
+              </Text>
+            </View>
+          )}
+          {useCase && layout.height >= 600 && layout.height < 700 && (
+            <View style={styles.useCaseBannerCompact} testID="record-use-case-banner">
+              <Feather name="grid" size={14} color={Colors.primary} />
+              <Text style={[styles.useCaseCompactText, { fontSize: ts.sm }]} numberOfLines={1}>
+                {t(useCase.questionKey as any)}
+              </Text>
+            </View>
+          )}
           <View
             style={[styles.recordCard, !layout.isMobile && styles.recordCardDesktop]}
             testID="record-card"
@@ -787,7 +844,56 @@ const makeStyles = (ts: TextScale) => StyleSheet.create({
     paddingHorizontal: 20,
     paddingTop: RECORD_CARD_EDGE_GAP,
   },
-  recordCard: {
+  useCaseBanner: {
+      width: "100%",
+      maxWidth: 440,
+      backgroundColor: "rgba(0, 180, 216, 0.08)",
+      borderWidth: 1,
+      borderColor: "rgba(0, 180, 216, 0.3)",
+      borderRadius: 14,
+      padding: 12,
+      marginBottom: 10,
+      gap: 5,
+    },
+    useCaseBannerCompact: {
+      width: "100%",
+      maxWidth: 440,
+      minHeight: 36,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 7,
+      backgroundColor: "rgba(0, 180, 216, 0.08)",
+      borderWidth: 1,
+      borderColor: "rgba(0, 180, 216, 0.3)",
+      borderRadius: 10,
+      paddingHorizontal: 10,
+      paddingVertical: 7,
+      marginBottom: 8,
+    },
+    useCaseCompactText: {
+      flex: 1,
+      color: Colors.text,
+      fontFamily: "Inter_500Medium",
+    },
+    useCaseBannerHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 7,
+    },
+    useCaseBannerTitle: {
+      flex: 1,
+      color: Colors.primary,
+      fontFamily: "Inter_600SemiBold",
+    },
+    useCaseQuestion: {
+      color: Colors.text,
+      fontFamily: "Inter_500Medium",
+      lineHeight: 22,
+    },
+    useCaseDestination: {
+      color: Colors.textSecondary,
+    },
+    recordCard: {
     flex: 1,
     minHeight: 0,
     backgroundColor: Colors.surface,

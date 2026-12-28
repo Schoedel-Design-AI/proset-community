@@ -20,11 +20,11 @@ const CE_ROUTES = "scripts/ce-export/overrides/server/routes.ts";
 
 const read = (path) => readFile(path, "utf8");
 
-test("academic provider set covers all seven providers with their peer-review gates", async () => {
+test("academic provider set covers all eight providers with their peer-review gates", async () => {
   const src = await read(SRC);
 
   // Provider union extended, not replaced.
-  assert.match(src, /"openalex" \| "semanticscholar" \| "eric" \| "crossref" \| "pubmed" \| "springer" \| "core"/);
+  assert.match(src, /"openalex" \| "semanticscholar" \| "eric" \| "crossref" \| "pubmed" \| "springer" \| "consensus" \| "core"/);
 
   // Per-provider peer-reviewed-venue rule (user ruling) stays enforced:
   assert.match(src, /id\.startsWith\("EJ"\)/, "ERIC must keep journal-article (EJ) records only");
@@ -47,12 +47,12 @@ test("academic provider set covers all seven providers with their peer-review ga
   );
 });
 
-test("all seven providers run in parallel with per-provider failure isolation", async () => {
+test("all eight providers run in parallel with per-provider failure isolation", async () => {
   const src = await read(SRC);
   // The runner is a named provider registry (2026-11-30 telemetry rework):
   // every provider's search function must be wired into ACADEMIC_PROVIDERS so
   // the batch, the per-provider counts, and the failure names stay in lockstep.
-  const fns = ["openAlexSearch", "semanticScholarSearch", "ericSearch", "crossrefSearch", "pubMedSearch", "springerSearch", "coreSearch"];
+  const fns = ["openAlexSearch", "semanticScholarSearch", "ericSearch", "crossrefSearch", "pubMedSearch", "springerSearch", "consensusSearch", "coreSearch"];
   for (const fn of fns) {
     assert.match(
       src,
@@ -158,9 +158,59 @@ test("springerDocsToSources maps Meta API records and drops non-journal genres (
   assert.equal(out3.length, 0, "relevance gate must drop off-topic records");
 });
 
+test("Consensus ships keyed with a preprint-dropping journal gate and x-api-key auth", async () => {
+  const src = await read(SRC);
+  assert.match(src, /api\.consensus\.app\/v1/, "Consensus base URL must be pinned");
+  assert.match(src, /CONSENSUS_API_KEY/);
+  assert.match(src, /Consensus provider inactive/, "absence must be named in the logs, not silent");
+  assert.match(src, /"x-api-key": key/, "Consensus authenticates with x-api-key, not Bearer");
+  assert.match(src, /is_preprint === true \|\| !it\.journal_name/, "preprints and non-journal records must be dropped");
+  assert.match(src, /page_size: String\(Math\.min\(Math\.max\(limit, 1\), 300\)\)/, "page_size cap must follow the Pro-plan ceiling (API caps per plan)");
+  assert.match(src, /consensusThrottle\(\(\) =>\s*\n\s*fetch\(/, "Consensus calls must be serialized (1 req/s account limit)");
+  assert.match(src, /consensus_rate_limited/, "429 must be named for the retry gate");
+  assert.match(src, /search: \(q: string, n: number\) => consensusSearch\(q, n\)/, "provider must be wired into the ACADEMIC_PROVIDERS runner");
+});
+
+test("consensusItemsToSources maps Consensus records and drops preprints + non-journal items (offline)", async () => {
+  const mod = await import("./consensus-mapper-harness.mjs");
+  const rec = (over = {}) => ({
+    title: "Online relationship education programs improve individual and relationship functioning",
+    authors: ["Chelsea M. Spencer", "Brian J. Anders"],
+    publish_year: 2021,
+    doi: "10.1111/jmft.12491",
+    url: "https://consensus.app/papers/online-relationship-education-programs-improve-spencer-anders",
+    journal_name: "Journal of Marital and Family Therapy",
+    publisher_name: "Wiley",
+    abstract: "We examine online relationship education programs and their effect on relationship functioning.",
+    citation_count: 31,
+    is_preprint: false,
+    ...over,
+  });
+  const preprint = rec({ doi: "10.21203/rs.3.rs-1", journal_name: "Research Square", is_preprint: true });
+  const noJournal = rec({ doi: "10.5555/report-1", journal_name: null, title: "Online relationship education program report" });
+  const out = mod.consensusItemsToSources([rec(), preprint, noJournal], "online relationship education programs");
+  assert.equal(out.length, 1, "preprint and non-journal records must be dropped");
+  const s = out[0];
+  assert.equal(s.provider, "consensus");
+  assert.equal(s.doi, "10.1111/jmft.12491");
+  assert.equal(s.year, 2021);
+  assert.equal(s.venue, "Journal of Marital and Family Therapy");
+  assert.equal(s.publisher, "Wiley");
+  assert.equal(s.citationCount, 31);
+  assert.deepEqual(s.authors, ["Chelsea M. Spencer", "Brian J. Anders"]);
+  assert.equal(s.oaUrl, null, "Consensus carries no OA full-text URL");
+  assert.ok(s.citable === true, "journal record with authors+year+DOI must be citable");
+  // Relevance gate drops off-topic records.
+  const offTopic = mod.consensusItemsToSources(
+    [rec({ title: "Solid-state battery cathodes", abstract: "Electrochemistry of layered oxides." })],
+    "online relationship education programs",
+  );
+  assert.equal(offTopic.length, 0, "relevance gate must drop off-topic records");
+});
+
 test("the ledger injection names every provider in both the app and the CE export override", async () => {
-  const expected = /ACADEMIC SOURCES \(peer-reviewed literature from OpenAlex, Semantic Scholar, ERIC, Crossref, PubMed, CORE, and Springer/;
-  assert.match(await read(ROUTES), expected, "app routes.ts ledger injection must name all seven providers");
+  const expected = /ACADEMIC SOURCES \(peer-reviewed literature from OpenAlex, Semantic Scholar, ERIC, Crossref, PubMed, CORE, Springer, and Consensus/;
+  assert.match(await read(ROUTES), expected, "app routes.ts ledger injection must name all eight providers");
   assert.match(await read(CE_ROUTES), expected, "CE export override must stay in parity");
 });
 

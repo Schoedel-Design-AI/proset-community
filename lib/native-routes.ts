@@ -58,6 +58,7 @@ export const NATIVE_ROUTE_NAMES: readonly string[] = [
   "refund",
   "documentation",
   "terms",
+  "accessibility",
   "reset-password",
   "verify-email",
   "mfa-setup",

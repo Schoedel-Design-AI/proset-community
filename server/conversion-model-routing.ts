@@ -164,6 +164,7 @@ const SIMPLE_CONVERSION_TYPES = new Set([
   "research_questions",
   "summary",
   "todo_list",
+  "list",
   "text_message",
 ]);
 
@@ -593,6 +594,7 @@ function resolveTerminalOpenLaneFallbackModel(type: string, klass: ConversionMod
     "research_questions",
     "summary",
     "todo_list",
+    "list",
     "text_message",
     "project_plan",
   ]);

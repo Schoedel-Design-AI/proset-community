@@ -53,6 +53,7 @@ function TextSizeSetting() {
               }}
               accessibilityRole="button"
               accessibilityState={{ selected: pref === o.key }}
+              aria-pressed={pref === o.key}
               accessibilityLabel={o.label}
             >
               <Text style={[aStyles.langPillText, pref === o.key && aStyles.langPillTextActive]}>{o.label}</Text>
@@ -94,12 +95,11 @@ function ClarifyModeSetting() {
             }}
             accessibilityRole="button"
             accessibilityState={{ selected: clarifyMode === o.key }}
+            aria-pressed={clarifyMode === o.key}
             accessibilityLabel={o.label}
           >
             <Text
               style={[aStyles.langPillText, clarifyMode === o.key && aStyles.langPillTextActive]}
-              numberOfLines={1}
-              adjustsFontSizeToFit
             >
               {o.label}
             </Text>
@@ -240,6 +240,7 @@ function TranscriptionLanguageSetting() {
             }}
             accessibilityRole="button"
             accessibilityState={{ selected: pref === option.key }}
+            aria-pressed={pref === option.key}
             accessibilityLabel={option.label}
           >
             <Text
@@ -314,10 +315,10 @@ export default function PreferencesScreen() {
             <Feather name="globe" size={18} color={Colors.textSecondary} />
             <Text style={[aStyles.menuLabel, { flex: 1 }]}>{t("lang.language")}</Text>
             <View style={aStyles.langToggle}>
-              <Pressable style={[aStyles.langPill, language === "en" && aStyles.langPillActive]} onPress={() => setLanguage("en" as Language)} accessibilityRole="button" accessibilityState={{ selected: language === "en" }}>
+              <Pressable style={[aStyles.langPill, language === "en" && aStyles.langPillActive]} onPress={() => setLanguage("en" as Language)} accessibilityRole="button" accessibilityState={{ selected: language === "en" }} aria-pressed={language === "en"}>
                 <Text style={[aStyles.langPillText, language === "en" && aStyles.langPillTextActive]}>EN</Text>
               </Pressable>
-              <Pressable style={[aStyles.langPill, language === "es" && aStyles.langPillActive]} onPress={() => setLanguage("es" as Language)} accessibilityRole="button" accessibilityState={{ selected: language === "es" }}>
+              <Pressable style={[aStyles.langPill, language === "es" && aStyles.langPillActive]} onPress={() => setLanguage("es" as Language)} accessibilityRole="button" accessibilityState={{ selected: language === "es" }} aria-pressed={language === "es"}>
                 <Text style={[aStyles.langPillText, language === "es" && aStyles.langPillTextActive]}>ES</Text>
               </Pressable>
             </View>
@@ -427,6 +428,7 @@ const makeAStyles = (ts: TextScale) => StyleSheet.create({
     paddingVertical: 6,
     paddingHorizontal: 14,
     minWidth: 44,
+    minHeight: 44,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -444,8 +446,9 @@ const makeAStyles = (ts: TextScale) => StyleSheet.create({
   },
   clarifySeg: {
     flex: 1,
-    paddingVertical: 8,
+    paddingVertical: 10,
     paddingHorizontal: 6,
+    minHeight: 44,
     borderRadius: 8,
     backgroundColor: Colors.surfaceLight,
     alignItems: "center",

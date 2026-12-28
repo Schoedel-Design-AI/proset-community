@@ -1,0 +1,302 @@
+diff --git a/node_modules/react-native-nitro-sound/android/src/main/java/com/margelo/nitro/audiorecorderplayer/Sound.kt b/node_modules/react-native-nitro-sound/android/src/main/java/com/margelo/nitro/audiorecorderplayer/Sound.kt
+index 613308e..f4750c0 100644
+--- a/node_modules/react-native-nitro-sound/android/src/main/java/com/margelo/nitro/audiorecorderplayer/Sound.kt
++++ b/node_modules/react-native-nitro-sound/android/src/main/java/com/margelo/nitro/audiorecorderplayer/Sound.kt
+@@ -32,6 +32,7 @@ class HybridSound : HybridSoundSpec() {
+     private var recordBackListener: ((recordingMeta: RecordBackType) -> Unit)? = null
+     private var playBackListener: ((playbackMeta: PlayBackType) -> Unit)? = null
+     private var playbackEndListener: ((playbackEndMeta: PlaybackEndType) -> Unit)? = null
++    private var looping: Boolean = false
+ 
+     private var subscriptionDuration: Long = 60L
+     private var recordStartTime: Long = 0L
+@@ -371,6 +372,8 @@ class HybridSound : HybridSoundSpec() {
+                     setAudioStreamType(AudioManager.STREAM_MUSIC)
+                 }
+ 
++                isLooping = looping
++
+                 // Track if promise has been resolved to avoid double resolution
+                 val isPromiseResolved = java.util.concurrent.atomic.AtomicBoolean(false)
+ 
+@@ -558,6 +561,17 @@ class HybridSound : HybridSoundSpec() {
+         }
+     }
+ 
++    override fun setLooping(looping: Boolean): Unit {
++        this.looping = looping
++        handler.post {
++            try {
++                mediaPlayer?.isLooping = looping
++            } catch (_: Exception) {
++                // Player may be released; applying the flag to the next player is enough.
++            }
++        }
++    }
++
+     // Subscription
+     override fun setSubscriptionDuration(sec: Double) {
+         subscriptionDuration = (sec * 1000).toLong()
+diff --git a/node_modules/react-native-nitro-sound/ios/Sound.swift b/node_modules/react-native-nitro-sound/ios/Sound.swift
+index 65cd4df..775f32c 100644
+--- a/node_modules/react-native-nitro-sound/ios/Sound.swift
++++ b/node_modules/react-native-nitro-sound/ios/Sound.swift
+@@ -31,6 +31,7 @@ final class HybridSound: HybridSoundSpec_base, HybridSoundSpec_protocol {
+     private var recordBackListener: ((RecordBackType) -> Void)?
+     private var playBackListener: ((PlayBackType) -> Void)?
+     private var playbackEndListener: ((PlaybackEndType) -> Void)?
++    private var looping: Bool = false
+     private var didEmitPlaybackEnd = false
+ 
+     private var subscriptionDuration: TimeInterval = 0.06
+@@ -507,6 +508,7 @@ final class HybridSound: HybridSoundSpec_base, HybridSoundSpec_protocol {
+                         self.audioPlayer = try AVAudioPlayer(contentsOf: url)
+                         self.ensurePlayerDelegate()
+                         self.audioPlayer?.delegate = self.playerDelegateProxy
++                        self.audioPlayer?.numberOfLoops = self.looping ? -1 : 0
+ 
+                         guard let player = self.audioPlayer else {
+                             promise.reject(withError: RuntimeError.error(withMessage: "Failed to create audio player"))
+@@ -657,6 +659,13 @@ final class HybridSound: HybridSoundSpec_base, HybridSoundSpec_protocol {
+         return promise
+     }
+ 
++    public func setLooping(looping: Bool) throws {
++        self.looping = looping
++        DispatchQueue.main.async {
++            self.audioPlayer?.numberOfLoops = looping ? -1 : 0
++        }
++    }
++
+     // MARK: - Subscription
+ 
+     public func setSubscriptionDuration(sec: Double) throws {
+@@ -849,6 +858,7 @@ final class HybridSound: HybridSoundSpec_base, HybridSoundSpec_protocol {
+             self.audioPlayer = try AVAudioPlayer(data: data)
+             self.ensurePlayerDelegate()
+             self.audioPlayer?.delegate = self.playerDelegateProxy
++            self.audioPlayer?.numberOfLoops = self.looping ? -1 : 0
+             if let player = self.audioPlayer {
+                 player.enableRate = true
+                 player.rate = Float(self.playbackRate)
+@@ -1046,6 +1056,11 @@ final class HybridSound: HybridSoundSpec_base, HybridSoundSpec_protocol {
+         func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+             print("🎵 AVAudioPlayer finished playing. success=\(flag)")
+             guard let owner = owner else { return }
++            if owner.looping {
++                player.currentTime = 0
++                player.play()
++                return
++            }
+             let finalDurationMs = player.duration * 1000
+             owner.emitPlaybackEndEvents(durationMs: finalDurationMs, includePlaybackUpdate: true)
+             owner.stopPlayTimer()
+diff --git a/node_modules/react-native-nitro-sound/lib/module/index.web.js b/node_modules/react-native-nitro-sound/lib/module/index.web.js
+index 5d25b73..785d478 100644
+--- a/node_modules/react-native-nitro-sound/lib/module/index.web.js
++++ b/node_modules/react-native-nitro-sound/lib/module/index.web.js
+@@ -15,6 +15,7 @@ class SoundWebImpl {
+   playbackInterval = null;
+   subscriptionDuration = 10; // Default 10ms for faster updates
+   currentVolume = 1.0;
++  looping = false;
+   recordingUrl = null;
+   mediaStream = null;
+ 
+@@ -145,6 +146,7 @@ class SoundWebImpl {
+       // Create or replace audio element for a (new or same) source
+       this.audio = new Audio();
+       this.audio.volume = this.currentVolume;
++      this.audio.loop = this.looping;
+       if (!requestedUrl) throw new Error('No audio URI provided');
+       this.audio.src = requestedUrl;
+ 
+@@ -226,6 +228,13 @@ class SoundWebImpl {
+     throw new Error('No active playback to set speed');
+   }
+ 
++  setLooping(looping) {
++    this.looping = looping;
++    if (this.audio) {
++      this.audio.loop = looping;
++    }
++  }
++
+   // Subscription
+   setSubscriptionDuration(sec) {
+     // For web, use milliseconds directly for faster updates
+diff --git a/node_modules/react-native-nitro-sound/lib/typescript/src/specs/Sound.nitro.d.ts b/node_modules/react-native-nitro-sound/lib/typescript/src/specs/Sound.nitro.d.ts
+index 3a67ae4..5b524b7 100644
+--- a/node_modules/react-native-nitro-sound/lib/typescript/src/specs/Sound.nitro.d.ts
++++ b/node_modules/react-native-nitro-sound/lib/typescript/src/specs/Sound.nitro.d.ts
+@@ -109,6 +109,7 @@ export interface Sound extends HybridObject<{
+     seekToPlayer(time: number): Promise<string>;
+     setVolume(volume: number): Promise<string>;
+     setPlaybackSpeed(playbackSpeed: number): Promise<string>;
++    setLooping(looping: boolean): void;
+     setSubscriptionDuration(sec: number): void;
+     addRecordBackListener(callback: (recordingMeta: RecordBackType) => void): void;
+     removeRecordBackListener(): void;
+diff --git a/node_modules/react-native-nitro-sound/nitrogen/generated/android/c++/JHybridSoundSpec.cpp b/node_modules/react-native-nitro-sound/nitrogen/generated/android/c++/JHybridSoundSpec.cpp
+index 6fd6d16..d0a2bd0 100644
+--- a/node_modules/react-native-nitro-sound/nitrogen/generated/android/c++/JHybridSoundSpec.cpp
++++ b/node_modules/react-native-nitro-sound/nitrogen/generated/android/c++/JHybridSoundSpec.cpp
+@@ -282,6 +282,10 @@ namespace margelo::nitro::sound {
+       return __promise;
+     }();
+   }
++  void JHybridSoundSpec::setLooping(bool looping) {
++    static const auto method = _javaPart->javaClassStatic()->getMethod<void(jboolean /* looping */)>("setLooping");
++    method(_javaPart, looping ? JNI_TRUE : JNI_FALSE);
++  }
+   void JHybridSoundSpec::setSubscriptionDuration(double sec) {
+     static const auto method = _javaPart->javaClassStatic()->getMethod<void(double /* sec */)>("setSubscriptionDuration");
+     method(_javaPart, sec);
+diff --git a/node_modules/react-native-nitro-sound/nitrogen/generated/android/c++/JHybridSoundSpec.hpp b/node_modules/react-native-nitro-sound/nitrogen/generated/android/c++/JHybridSoundSpec.hpp
+index 59a85c3..d0605fd 100644
+--- a/node_modules/react-native-nitro-sound/nitrogen/generated/android/c++/JHybridSoundSpec.hpp
++++ b/node_modules/react-native-nitro-sound/nitrogen/generated/android/c++/JHybridSoundSpec.hpp
+@@ -65,6 +65,7 @@ namespace margelo::nitro::sound {
+     std::shared_ptr<Promise<std::string>> seekToPlayer(double time) override;
+     std::shared_ptr<Promise<std::string>> setVolume(double volume) override;
+     std::shared_ptr<Promise<std::string>> setPlaybackSpeed(double playbackSpeed) override;
++    void setLooping(bool looping) override;
+     void setSubscriptionDuration(double sec) override;
+     void addRecordBackListener(const std::function<void(const RecordBackType& /* recordingMeta */)>& callback) override;
+     void removeRecordBackListener() override;
+diff --git a/node_modules/react-native-nitro-sound/nitrogen/generated/android/kotlin/com/margelo/nitro/sound/HybridSoundSpec.kt b/node_modules/react-native-nitro-sound/nitrogen/generated/android/kotlin/com/margelo/nitro/sound/HybridSoundSpec.kt
+index 3c34f93..7b5c863 100644
+--- a/node_modules/react-native-nitro-sound/nitrogen/generated/android/kotlin/com/margelo/nitro/sound/HybridSoundSpec.kt
++++ b/node_modules/react-native-nitro-sound/nitrogen/generated/android/kotlin/com/margelo/nitro/sound/HybridSoundSpec.kt
+@@ -73,6 +73,10 @@ abstract class HybridSoundSpec: HybridObject() {
+   @Keep
+   abstract fun setPlaybackSpeed(playbackSpeed: Double): Promise<String>
+   
++  @DoNotStrip
++  @Keep
++  abstract fun setLooping(looping: Boolean): Unit
++  
+   @DoNotStrip
+   @Keep
+   abstract fun setSubscriptionDuration(sec: Double): Unit
+diff --git a/node_modules/react-native-nitro-sound/nitrogen/generated/ios/c++/HybridSoundSpecSwift.hpp b/node_modules/react-native-nitro-sound/nitrogen/generated/ios/c++/HybridSoundSpecSwift.hpp
+index 956ee48..ee520c6 100644
+--- a/node_modules/react-native-nitro-sound/nitrogen/generated/ios/c++/HybridSoundSpecSwift.hpp
++++ b/node_modules/react-native-nitro-sound/nitrogen/generated/ios/c++/HybridSoundSpecSwift.hpp
+@@ -193,6 +193,12 @@ namespace margelo::nitro::sound {
+       auto __value = std::move(__result.value());
+       return __value;
+     }
++    inline void setLooping(bool looping) override {
++      auto __result = _swiftPart.setLooping(std::forward<decltype(looping)>(looping));
++      if (__result.hasError()) [[unlikely]] {
++        std::rethrow_exception(__result.error());
++      }
++    }
+     inline void setSubscriptionDuration(double sec) override {
+       auto __result = _swiftPart.setSubscriptionDuration(std::forward<decltype(sec)>(sec));
+       if (__result.hasError()) [[unlikely]] {
+diff --git a/node_modules/react-native-nitro-sound/nitrogen/generated/ios/swift/HybridSoundSpec.swift b/node_modules/react-native-nitro-sound/nitrogen/generated/ios/swift/HybridSoundSpec.swift
+index f232fa5..777adf9 100644
+--- a/node_modules/react-native-nitro-sound/nitrogen/generated/ios/swift/HybridSoundSpec.swift
++++ b/node_modules/react-native-nitro-sound/nitrogen/generated/ios/swift/HybridSoundSpec.swift
+@@ -24,6 +24,7 @@ public protocol HybridSoundSpec_protocol: HybridObject {
+   func seekToPlayer(time: Double) throws -> Promise<String>
+   func setVolume(volume: Double) throws -> Promise<String>
+   func setPlaybackSpeed(playbackSpeed: Double) throws -> Promise<String>
++  func setLooping(looping: Bool) throws -> Void
+   func setSubscriptionDuration(sec: Double) throws -> Void
+   func addRecordBackListener(callback: @escaping (_ recordingMeta: RecordBackType) -> Void) throws -> Void
+   func removeRecordBackListener() throws -> Void
+diff --git a/node_modules/react-native-nitro-sound/nitrogen/generated/ios/swift/HybridSoundSpec_cxx.swift b/node_modules/react-native-nitro-sound/nitrogen/generated/ios/swift/HybridSoundSpec_cxx.swift
+index 6b54921..0c2a0eb 100644
+--- a/node_modules/react-native-nitro-sound/nitrogen/generated/ios/swift/HybridSoundSpec_cxx.swift
++++ b/node_modules/react-native-nitro-sound/nitrogen/generated/ios/swift/HybridSoundSpec_cxx.swift
+@@ -369,6 +369,17 @@ open class HybridSoundSpec_cxx {
+     }
+   }
+   
++  @inline(__always)
++  public final func setLooping(looping: Bool) -> bridge.Result_void_ {
++    do {
++      try self.__implementation.setLooping(looping: looping)
++      return bridge.create_Result_void_()
++    } catch (let __error) {
++      let __exceptionPtr = __error.toCpp()
++      return bridge.create_Result_void_(__exceptionPtr)
++    }
++  }
++  
+   @inline(__always)
+   public final func setSubscriptionDuration(sec: Double) -> bridge.Result_void_ {
+     do {
+diff --git a/node_modules/react-native-nitro-sound/nitrogen/generated/shared/c++/HybridSoundSpec.cpp b/node_modules/react-native-nitro-sound/nitrogen/generated/shared/c++/HybridSoundSpec.cpp
+index 427f7c2..fadd895 100644
+--- a/node_modules/react-native-nitro-sound/nitrogen/generated/shared/c++/HybridSoundSpec.cpp
++++ b/node_modules/react-native-nitro-sound/nitrogen/generated/shared/c++/HybridSoundSpec.cpp
+@@ -25,6 +25,7 @@ namespace margelo::nitro::sound {
+       prototype.registerHybridMethod("seekToPlayer", &HybridSoundSpec::seekToPlayer);
+       prototype.registerHybridMethod("setVolume", &HybridSoundSpec::setVolume);
+       prototype.registerHybridMethod("setPlaybackSpeed", &HybridSoundSpec::setPlaybackSpeed);
++      prototype.registerHybridMethod("setLooping", &HybridSoundSpec::setLooping);
+       prototype.registerHybridMethod("setSubscriptionDuration", &HybridSoundSpec::setSubscriptionDuration);
+       prototype.registerHybridMethod("addRecordBackListener", &HybridSoundSpec::addRecordBackListener);
+       prototype.registerHybridMethod("removeRecordBackListener", &HybridSoundSpec::removeRecordBackListener);
+diff --git a/node_modules/react-native-nitro-sound/nitrogen/generated/shared/c++/HybridSoundSpec.hpp b/node_modules/react-native-nitro-sound/nitrogen/generated/shared/c++/HybridSoundSpec.hpp
+index 8fb2fb0..c4b8b22 100644
+--- a/node_modules/react-native-nitro-sound/nitrogen/generated/shared/c++/HybridSoundSpec.hpp
++++ b/node_modules/react-native-nitro-sound/nitrogen/generated/shared/c++/HybridSoundSpec.hpp
+@@ -74,6 +74,7 @@ namespace margelo::nitro::sound {
+       virtual std::shared_ptr<Promise<std::string>> seekToPlayer(double time) = 0;
+       virtual std::shared_ptr<Promise<std::string>> setVolume(double volume) = 0;
+       virtual std::shared_ptr<Promise<std::string>> setPlaybackSpeed(double playbackSpeed) = 0;
++      virtual void setLooping(bool looping) = 0;
+       virtual void setSubscriptionDuration(double sec) = 0;
+       virtual void addRecordBackListener(const std::function<void(const RecordBackType& /* recordingMeta */)>& callback) = 0;
+       virtual void removeRecordBackListener() = 0;
+diff --git a/node_modules/react-native-nitro-sound/src/index.web.tsx b/node_modules/react-native-nitro-sound/src/index.web.tsx
+index 2cbcbe1..1a0dc1a 100644
+--- a/node_modules/react-native-nitro-sound/src/index.web.tsx
++++ b/node_modules/react-native-nitro-sound/src/index.web.tsx
+@@ -26,6 +26,7 @@ class SoundWebImpl implements SoundType {
+   private playbackInterval: NodeJS.Timeout | null = null;
+   private subscriptionDuration: number = 10; // Default 10ms for faster updates
+   private currentVolume: number = 1.0;
++  private looping: boolean = false;
+   private recordingUrl: string | null = null;
+   private mediaStream: MediaStream | null = null;
+ 
+@@ -170,6 +171,7 @@ class SoundWebImpl implements SoundType {
+       // Create or replace audio element for a (new or same) source
+       this.audio = new Audio();
+       this.audio.volume = this.currentVolume;
++      this.audio.loop = this.looping;
+       if (!requestedUrl) throw new Error('No audio URI provided');
+       this.audio.src = requestedUrl;
+ 
+@@ -265,6 +267,13 @@ class SoundWebImpl implements SoundType {
+     throw new Error('No active playback to set speed');
+   }
+ 
++  setLooping(looping: boolean): void {
++    this.looping = looping;
++    if (this.audio) {
++      this.audio.loop = looping;
++    }
++  }
++
+   // Subscription
+   setSubscriptionDuration(sec: number): void {
+     // For web, use milliseconds directly for faster updates
+diff --git a/node_modules/react-native-nitro-sound/src/specs/Sound.nitro.ts b/node_modules/react-native-nitro-sound/src/specs/Sound.nitro.ts
+index 2f9c0b7..fa66a34 100644
+--- a/node_modules/react-native-nitro-sound/src/specs/Sound.nitro.ts
++++ b/node_modules/react-native-nitro-sound/src/specs/Sound.nitro.ts
+@@ -162,6 +162,7 @@ export interface Sound
+   seekToPlayer(time: number): Promise<string>;
+   setVolume(volume: number): Promise<string>;
+   setPlaybackSpeed(playbackSpeed: number): Promise<string>;
++  setLooping(looping: boolean): void;
+ 
+   // Subscription
+   setSubscriptionDuration(sec: number): void;

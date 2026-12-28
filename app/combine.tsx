@@ -303,6 +303,28 @@ export default function CombineScreen() {
   }, [overHard, includedCount, buildCombinedTranscript, availableTypes, selectedType, language, recordingSourceIds, t]);
 
   const handleBack = useCallback(() => {
+    if (Platform.OS === "web") {
+      if (typeof window === "undefined") {
+        router.replace("/recordings");
+        return;
+      }
+      const historyState = window.history.state as { idx?: number } | null;
+      if (typeof historyState?.idx === "number") {
+        if (historyState.idx > 0) router.back();
+        else router.replace("/recordings");
+        return;
+      }
+      if (
+        typeof document !== "undefined"
+        && document.referrer.startsWith(window.location.origin)
+        && window.history.length > 1
+      ) {
+        router.back();
+      } else {
+        router.replace("/recordings");
+      }
+      return;
+    }
     if (router.canGoBack()) router.back();
     else router.replace("/recordings");
   }, []);

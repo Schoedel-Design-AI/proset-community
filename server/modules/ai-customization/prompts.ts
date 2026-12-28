@@ -526,6 +526,7 @@ Format using markdown with clear sections: ## Action Items, ## Decisions Made, #
   bullet_points: "Convert the following content into clear, organized bullet point notes. If the input is tabular/CSV data, extract key data points, trends, and notable values as bullet points organized by category. If it's prose, group related points under relevant headers. Use markdown bullet points.",
   project_plan: "Based on the following content, create a detailed project plan with clear steps, milestones, and priorities. If the input is tabular/CSV data, first understand what the data represents, then analyze it to identify logical phases, sequences, dependencies, and outstanding work. Organize it into a coherent project plan. Format with numbered steps and markdown headers.",
   todo_list: "Extract all actionable items from the following content and create a structured to-do list. If the input is tabular/CSV data, first understand what the data represents, then convert relevant rows into to-do items. Preserve any assignees, dates, and status information present. Group items by logical category and note completed items separately. Use markdown checkboxes (- [ ] for pending, - [x] for done).",
+  list: "Extract the items in the following content as a clean, orderly list with a title. If the input is tabular/CSV data, first understand what the rows represent, then list the distinct items. Always open with a level-1 Markdown heading (`# Title`) that is ascertainable from the source: use the source's own name for the set when it gives one (for example, `# Bloom's Taxonomy`), otherwise derive a short, literal title from the items; never invent a topic the source does not support. An optional subtitle may follow on the next line as a single italic line (`*Subtitle*`) when it adds useful context such as the source, scope, or occasion; omit it when the title already says enough. Preserve the source's own wording, order, and hierarchy — for example, a ranked or staged set such as Bloom's taxonomy keeps its original sequence and level names. This is a plain list, not a to-do list: never rephrase items as tasks or action verbs, never add checkboxes or completion status, and never add owners, priorities, or due dates that are not part of the item itself. Use markdown for the items: numbered items when order matters, bullet points otherwise, and two-space nested list items for hierarchy. Return only the titled list, with no preamble or closing remarks.",
   requirements: "Analyze the following content and extract all requirements, specifications, and constraints. If the input is tabular/CSV data, interpret columns as requirement attributes (priority, status, category, etc.) and organize accordingly. Group into functional requirements, non-functional requirements, and constraints. Use markdown formatting.",
   research_questions: `You are a research-question designer. Based on the following content and the ACADEMIC SOURCES ledger / WEB EVIDENCE context supplied with it, generate a focused set of research questions that a researcher could genuinely investigate — questions that go beyond the transcript and probe what is not yet known.
 
@@ -1655,6 +1656,37 @@ WHEN FREE
       "Items are grouped logically by context or category",
       "Items waiting on others are clearly marked",
       "The list is scannable — a glance reveals what needs doing"
+    ]
+  },
+
+  list: {
+    voice: "A precise, faithful collator who keeps what the source lists in its own words and order without turning it into tasks.",
+    rules: [
+      "Always open with a level-1 Markdown title (# ...) ascertainable from the source; use the source's own name for the set when it gives one, otherwise derive a short literal title from the items",
+      "A subtitle is optional: add at most one italic line (*...*) directly under the title only when it adds useful context such as the source, scope, or occasion",
+      "Keep items in the order the source gives them, especially rankings, sequences, and stages",
+      "Preserve the source's own wording for each item; do not rewrite entries as imperatives or action items",
+      "Never add checkboxes, completion status, owners, priorities, or due dates",
+      "Use numbered items when order matters and bullet points otherwise; show hierarchy with two-space nested list items in GitHub-Flavored Markdown",
+      "Omit preamble and closing commentary — return only the titled list",
+      "Do not invent items, counts, titles, or groupings the source does not support"
+    ],
+    outputExample: `# Bloom's Taxonomy
+
+*The six levels of the revised taxonomy in order*
+
+1. Remember — retrieve, recall, or recognize knowledge
+2. Understand — explain ideas or concepts
+3. Apply — use information in new situations
+4. Analyze — draw connections among ideas
+5. Evaluate — justify a stand or decision
+6. Create — produce new or original work`,
+    qualityCriteria: [
+      "Opens with a level-1 title that is ascertainable from the source; a subtitle appears only when it adds context",
+      "Every item comes from the source and keeps its original meaning and order",
+      "The list contains no checkboxes, owners, deadlines, or task framing",
+      "Nested structure uses GFM list items, not indentation-only paragraphs",
+      "No items were invented or reworded into action verbs"
     ]
   },
 
@@ -3130,6 +3162,11 @@ export const CONVERSION_KNOWLEDGEBASES: Record<string, KnowledgebaseResource[]> 
     { title: "GTD — Next Actions", url: "https://gettingthingsdone.com/what-is-gtd/", description: "Task-capture framework for turning commitments into concrete next actions" },
     { title: "Todoist — Getting Things Done", url: "https://todoist.com/productivity-methods/getting-things-done", description: "Practical implementation guidance for contexts, projects, and next actions" },
     { title: "SMART Goals Framework", url: "https://www.mindtools.com/a4wo118/smart-goals", description: "Criteria for making tasks specific, measurable, achievable, relevant, and time-bound" },
+    ],
+  list: [
+    { title: "Microsoft Writing Style Guide — Lists", url: "https://learn.microsoft.com/en-us/style-guide/scannable-content/lists", description: "Guidance for clear bulleted, numbered, and multilevel lists" },
+    { title: "Plain Language Guidelines", url: "https://www.plainlanguage.gov/guidelines/", description: "Clear, scannable organization for lists and short passages" },
+    { title: "Plain Language Guidelines — Design for Reading", url: "https://www.plainlanguage.gov/guidelines/design/", description: "Layout and formatting practices that keep list content easy to scan" },
     ],
     general_request: [
       { title: "Proset Documentation", url: "https://proset.ai/docs", description: "How to use Proset for voice-to-structured-artifact conversion" },

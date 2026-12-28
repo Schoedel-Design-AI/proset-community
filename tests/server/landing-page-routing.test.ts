@@ -66,7 +66,10 @@ test("landing does not advertise unfinished task-tool integrations", () => {
 
 test("landing uses concise conversion copy and canonical metadata", () => {
   assert.match(landingTemplate, /rel="canonical" href="https:\/\/proset\.ai\/"/);
-  assert.match(landingTemplate, /landing-page\.css\?v=17/);
+  // CE: the CE's own landing template pins the stylesheet version it ships
+  // (overrides/server/templates/landing-page.html). Keep this literal in step
+  // with that pin, not with main's ledger.
+  assert.match(landingTemplate, /landing-page\.css\?v=18/);
   assert.match(landingTemplate, /"hero-cta-default": "Start free"/);
   assert.match(landingTemplate, /"hero-cta-default": "Empieza gratis"/);
   assert.doesNotMatch(landingTemplate, /\\·/);

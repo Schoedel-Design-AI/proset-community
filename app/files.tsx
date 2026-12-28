@@ -681,7 +681,7 @@ export default function FilesScreen() {
               <Feather name="folder" size={48} color={Colors.textMuted} />
               <Text style={[styles.emptyTitle, { fontSize: ts.subtitle }]}>{t("files.empty")}</Text>
               <Text style={[styles.emptyTitle, { fontSize: ts.body2, color: Colors.textMuted, marginTop: 6, fontWeight: "400" }]}>
-                Tap the mic on the Record tab to capture your first voice note.
+                {t("files.emptyHint" as any)}
               </Text>
             </View>
           )}
@@ -966,7 +966,10 @@ const makeStyles = (ts: TextScale) => StyleSheet.create({
     gap: 12,
   },
   backBtn: {
-    padding: 4,
+    width: 44,
+    height: 44,
+    alignItems: "center",
+    justifyContent: "center",
   },
   headerTitleWrap: {
     flex: 1,
@@ -987,7 +990,10 @@ const makeStyles = (ts: TextScale) => StyleSheet.create({
     gap: 20,
   },
   actionBtn: {
-    padding: 6,
+    width: 44,
+    height: 44,
+    alignItems: "center",
+    justifyContent: "center",
   },
   headerAvatar: {
     width: 72,
@@ -1034,14 +1040,18 @@ const makeStyles = (ts: TextScale) => StyleSheet.create({
   },
   searchInput: {
     flex: 1,
-    height: 40,
+    minWidth: 0,
+    height: 44,
     color: Colors.text,
     fontSize: sf(14, ts),
     outlineStyle: "none" as any,
     outlineWidth: 0 as any,
   },
   searchClear: {
-    padding: 4,
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: "center",
+    justifyContent: "center",
   },
   scrollView: {
     flex: 1,
@@ -1099,7 +1109,7 @@ const makeStyles = (ts: TextScale) => StyleSheet.create({
   },
   rowActionBtn: {
     width: 44,
-    height: 36,
+    height: 44,
     borderRadius: 18,
     alignItems: "center",
     justifyContent: "center",

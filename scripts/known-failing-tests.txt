@@ -52,13 +52,6 @@ tests/server/token-usage.test.ts :: token-based usage: transcription hard gate a
 tests/server/thought-thread-usage-route.test.ts :: the usage route names the threads that use a recording, and only the caller's
 
 # ---------------------------------------------------------------------------
-# 5. No super admin in the CE
-# The CE has no super-admin surface, so the unshipped-pack preview assertion has
-# no role to preview with.
-
-tests/lib/conversion-availability.test.ts :: a menu lists the catalog's packs until the server answers, then only what it returned
-
-# ---------------------------------------------------------------------------
 # 6. Fewer native screens than main
 # The CE registers no music / admin / force-change-password / settings-ai-config /
 # settings-integrations screens (their source files are scrubbed), so a route-table

@@ -22,6 +22,8 @@ export default function RefundScreen() {
             else router.replace("/");
           }}
           hitSlop={12}
+          accessibilityRole="button"
+          accessibilityLabel={t("a11y.goBack")}
         >
           <Feather name="arrow-left" size={24} color={Colors.text} />
         </Pressable>

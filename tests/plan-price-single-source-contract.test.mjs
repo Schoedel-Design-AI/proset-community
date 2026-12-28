@@ -3,23 +3,20 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 /**
- * Prepaid AI Credits are the paid product (Barry, 2026-11-26).
+ * Public pricing single source (plans AND packs, 2026-12-26).
  *
- * The old contract here pinned every surface to the subscription price board
- * ($3.49 Base / $5.99 Pro per month). That product is no longer sold: plan
- * checkout is parked behind `PROSET_PLAN_PURCHASES_ENABLED`, and the public
- * price board is the six one-time AI Credit packs. So the guard inverts — it now
- * fails when a surface quotes a RETIRED subscription price, or when a public
- * surface stops stating the pack ladder at all.
- *
- * The canonical pack prices live in `shared/stripe-catalog.ts`
- * (`TOKEN_PACK_CATALOG`) and are parsed here rather than imported so this file
+ * Proset Notes sells Base and Pro subscriptions beside the five one-time AI
+ * Credit packs. The canonical numbers live in `shared/plan-limits.ts`
+ * (PLAN_PRICES, TIER_TOKEN_ALLOWANCES) and `shared/stripe-catalog.ts`
+ * (TOKEN_PACK_CATALOG); they are parsed here rather than imported so this file
  * stays runnable with plain `node --test`.
  *
  * Why this matters beyond cosmetics: one of the scanned surfaces is the
  * Community Edition overlay, which is pushed to the PUBLIC repo that AI
- * crawlers read. A retired price in a snapshot becomes an answer a model repeats
- * back to a prospective customer.
+ * crawlers read. A stale price in a snapshot becomes an answer a model repeats
+ * back to a prospective customer. The CE overlay is self-hosted with no
+ * billing, so it keeps the pack ladder only and must not quote hosted plan
+ * prices.
  */
 
 const read = (path) => readFile(path, "utf8");
@@ -35,19 +32,11 @@ const PRICING_SURFACES = [
 ];
 
 /**
- * Retired subscription prices. `$5.99` is ALSO a live storage add-on amount and
- * `$9.99` is the (parked) Music Pack, so those two patterns require a plan
- * cadence and are exempted on lines that name the other product.
+ * Retired prices that must not resurface. Live plan prices ($3.49, $34.90,
+ * $5.99/mo, $59.90) are deliberately NOT in this list — Base and Pro are sold
+ * again, and the landing/llms/docs reference pages state them.
  */
 const RETIRED_PLAN_PRICES = [
-  { pattern: /\$3\.49/, label: "$3.49 Base plan" },
-  { pattern: /\$34\.90/, label: "$34.90 Base yearly plan" },
-  { pattern: /\$59\.90/, label: "$59.90 Pro yearly plan" },
-  {
-    pattern: /\$5\.99\s*\/\s*(mo|month|yr|year)\b/,
-    label: "$5.99/mo Pro plan",
-    allowIfLineMatches: /storage/i,
-  },
   { pattern: /\$49\.95/, label: "$49.95/yr" },
   { pattern: /\$99\.95/, label: "$99.95/yr" },
   { pattern: /\$5\s*\/\s*(mo|month)\b/, label: "$5/mo (retired plan)" },
@@ -96,16 +85,21 @@ test("the pack ladder is the single source of public pricing", async () => {
   }
 });
 
-test("public surfaces state the entry and top pack prices", async () => {
+test("public surfaces state the plan prices and the pack ladder", async () => {
   for (const path of [
     "server/templates/llms-full.txt",
-    "scripts/ce-export/extra/server/templates/llms-full.txt",
     "server/templates/landing-page.html",
   ]) {
     const source = await read(path);
     assert.ok(source.includes("$10"), `${path} must state the $10 entry pack`);
     assert.ok(source.includes("$200"), `${path} must state the $200 top pack`);
     assert.match(source, /AI Credits/i, `${path} must price in AI Credits`);
+    assert.ok(source.includes("$3.49"), `${path} must state the Base monthly price`);
+    assert.ok(source.includes("$34.90"), `${path} must state the Base yearly price`);
+    assert.ok(source.includes("$5.99"), `${path} must state the Pro monthly price`);
+    assert.ok(source.includes("$59.90"), `${path} must state the Pro yearly price`);
+    assert.ok(source.includes("50,000"), `${path} must state the Base monthly allowance`);
+    assert.ok(source.includes("200,000"), `${path} must state the Pro monthly allowance`);
   }
 });
 
@@ -126,11 +120,10 @@ test("no price surface still quotes a retired subscription price", async () => {
 });
 
 test("the Community Edition overlay does not drift from the live llms file", async () => {
-  // The specific leak: the CE overlay is a snapshot pushed to the public repo, so
-  // if it lags the live file the retired price board reaches AI crawlers and comes
-  // back in model answers. Prose may differ (the CE copy must not advertise
-  // hosted-only model lanes), but every PRICE FACT must be identical, and both
-  // must state that nothing is sold on subscription.
+  // The CE overlay is a self-hosted snapshot pushed to the public repo. Its
+  // pack price facts must stay identical to the live file; it has no billing,
+  // so it keeps saying there is no subscription while the hosted product now
+  // sells Base/Pro beside the packs.
   const section = (source) => {
     const start = source.indexOf("## Pricing");
     assert.ok(start > -1, "llms-full.txt must carry a ## Pricing section");
@@ -141,15 +134,18 @@ test("the Community Edition overlay does not drift from the live llms file", asy
   const live = section(await read("server/templates/llms-full.txt"));
   const ce = section(await read("scripts/ce-export/extra/server/templates/llms-full.txt"));
 
-  const PRICE_FACTS = ["10,000", "2,500", "60,000", "2,000,000", "$10", "$200"];
-  for (const fact of PRICE_FACTS) {
+  const PACK_FACTS = ["10,000", "2,500", "60,000", "2,000,000", "$10", "$200"];
+  for (const fact of PACK_FACTS) {
     assert.ok(live.includes(fact), `the live llms pricing section must state ${fact}`);
     assert.ok(ce.includes(fact), `the CE overlay pricing section must state ${fact}`);
   }
-  for (const [label, source] of [["live", live], ["CE", ce]]) {
-    assert.match(source, /No subscription/i, `the ${label} pricing section must state there is no subscription`);
-    assert.doesNotMatch(source, /\$\d+\s*\/\s*(mo|month|yr|year)\b/, `the ${label} pricing section must not quote a subscription cadence price`);
+  // Hosted product: plans are sold beside packs.
+  for (const fact of ["$3.49", "$34.90", "$5.99", "$59.90", "50,000 AI Credits", "200,000 AI Credits"]) {
+    assert.ok(live.includes(fact), `the live llms pricing section must state ${fact}`);
   }
+  // Self-hosted CE: no billing, no hosted plan prices.
+  assert.match(ce, /No subscription/i, "the CE pricing section must state there is no subscription");
+  assert.doesNotMatch(ce, /\$3\.49|\$34\.90|\$59\.90|\$5\.99\s*\/\s*(mo|month|yr|year)\b/, "CE must not quote hosted plan prices");
 });
 
 test("the retired Cloud Sync add-on is not advertised at a price", async () => {

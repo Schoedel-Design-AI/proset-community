@@ -30,6 +30,7 @@ export const CONVERSION_TYPE_LABELS_ES: Record<string, string> = {
   github_issue: "Issue de GitHub",
   lesson_plan: "Plan de lección",
   linkedin_post: "Post de LinkedIn",
+  list: "Lista",
   nonfiction_draft: "Borrador de no ficción",
   notes: "Notas",
   office_memo: "Memorándum",

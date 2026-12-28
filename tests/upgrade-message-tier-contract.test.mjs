@@ -90,11 +90,11 @@ test("the add-on cards are gated on the credit ladder, never on a plan", async (
   const panel = await read(SUBSCRIPTION_PANEL);
   // Credit packs: open to every account.
   assert.match(panel, /billingEnabled && addonPurchasesEnabled \? \(/);
-  // Storage: needs the base ladder bought credits unlock, and is web-only because
-  // Play cannot sell a recurring add-on without a subscription base plan.
+  // Storage: needs the base ladder bought credits or a live plan unlock, and is
+  // sold on BOTH platforms (Stripe on web, Play monthly subscription on Android).
   assert.match(
     panel,
-    /billingEnabled && addonPurchasesEnabled && Platform\.OS === "web" && hasBaseLadder/,
+    /billingEnabled && addonPurchasesEnabled && hasBaseLadder/,
     "the storage card must key on the credit ladder",
   );
   assert.match(
@@ -125,7 +125,7 @@ test("the storage checkout gate follows the credit ladder server-side", async ()
   );
 });
 
-test("no user-facing copy offers a subscription or a plan upgrade", async () => {
+test("upgrade copy names both paths: packs and plans", async () => {
   const i18n = await read(I18N);
   const integrations = await read(INTEGRATIONS);
 
@@ -139,25 +139,15 @@ test("no user-facing copy offers a subscription or a plan upgrade", async () => 
     assert.equal(occurrences, 2, `${key} must exist exactly once per language, found ${occurrences}`);
   }
 
-  // Copy that reaches an exhausted account must not tell it to upgrade a plan.
-  for (const key of [
-    "upgrade.creditsExhaustedPrepaid",
-    "upgrade.storageFullPrepaid",
-    "upgrade.insufficientTokens",
-    "mediaImport.error.insufficient_tokens",
-  ]) {
-    for (const match of i18n.matchAll(new RegExp(`"${key.replace(/\./g, "\\.")}": "([^"]+)"`, "g"))) {
-      assert.doesNotMatch(
-        match[1],
-        /\bupgrade\b|\bplan\b|\bsubscribe\b/i,
-        `${key} must not offer an upgrade or a plan: ${match[1]}`,
-      );
-    }
+  // An exhausted account is told both paths are open: a one-time pack or a plan.
+  const exhausted = i18n.match(/"upgrade\.creditsExhaustedPrepaid": "([^"]+)"/g) ?? [];
+  assert.equal(exhausted.length, 2, "the exhausted-credits copy must exist in both languages");
+  for (const line of exhausted) {
+    assert.match(line, /pack|paquete/i, "the message must offer a credit pack");
+    assert.match(line, /plan/i, "the message must offer a plan");
   }
 
-  // Cloud Sync is sold by buying credits, so its card may not say "Subscribe" or
-  // advertise Base/Pro plans.
+  // Cloud Sync is included with bought credits and with plans; its card must
+  // not claim a standalone subscription.
   assert.doesNotMatch(integrations, /Subscribe to Cloud Sync|Suscribirse a Cloud Sync/);
-  assert.doesNotMatch(integrations, /Base and Pro plans|planes Base y Pro/);
-  assert.doesNotMatch(integrations, /Included in Base & Pro|Incluido en Base y Pro/);
 });

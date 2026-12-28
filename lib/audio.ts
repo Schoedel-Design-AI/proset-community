@@ -314,15 +314,18 @@ export namespace Audio {
     private position: number = 0;
     private nativePlayerStarted: boolean = false;
     private localObjectURL: string | null = null;
+    private loop: boolean = false;
+    private disposed: boolean = false;
 
     static async createAsync(
       source: { uri: string },
-      initialStatus: { shouldPlay?: boolean } = {},
+      initialStatus: { shouldPlay?: boolean; loop?: boolean } = {},
       onStatusUpdate?: (status: SoundStatus) => void
     ) {
       const sound = new Sound();
       sound.onStatusUpdate = onStatusUpdate || null;
       sound.uri = source.uri;
+      sound.loop = Boolean(initialStatus.loop);
 
       if (Platform.OS === "web") {
         let playUri = source.uri;
@@ -343,6 +346,7 @@ export namespace Audio {
 
         sound.audio = new globalThis.Audio(playUri);
         sound.audio.preload = "auto";
+        sound.audio.loop = sound.loop;
 
         // Monitor load/error before attempting play
         sound.audio.onerror = () => {
@@ -373,7 +377,11 @@ export namespace Audio {
       } else {
         const { createSound } = require("react-native-nitro-sound");
         sound.nativeSound = createSound();
+        // Native media players loop themselves (MediaPlayer.isLooping /
+        // AVAudioPlayer.numberOfLoops) via the patched nitro-sound setLooping.
+        sound.nativeSound.setLooping(sound.loop);
         sound.nativeSound.addPlaybackEndListener((e: any) => {
+          if (sound.disposed) return;
           sound.position = e.currentPosition;
           sound.duration = e.duration;
           sound.isPlayingState = false;
@@ -479,17 +487,25 @@ export namespace Audio {
           this.isPlayingState = false;
         }
       } else if (Platform.OS !== "web") {
-        if (this.nativeSound) {
+        const nativeSound = this.nativeSound;
+        if (nativeSound) {
           this.isPlayingState = true;
           if (this.nativePlayerStarted) {
-            await this.nativeSound.resumePlayer();
+            await nativeSound.resumePlayer();
           } else {
             const cleanPath = this.uri.replace(/^file:\/\//, "");
             const isRemote = cleanPath.startsWith("http://") || cleanPath.startsWith("https://");
             const headers = isRemote ? getAuthHeaders() : undefined;
-            await this.nativeSound.startPlayer(cleanPath, headers);
+            await nativeSound.startPlayer(cleanPath, headers);
+            if (this.disposed || this.nativeSound !== nativeSound) {
+              // unloadAsync ran while startPlayer was in flight: stop the
+              // player it just created instead of leaving orphaned audio.
+              this.isPlayingState = false;
+              await nativeSound.stopPlayer().catch(() => {});
+              return;
+            }
             this.nativePlayerStarted = true;
-            this.nativeSound.addPlayBackListener((e: any) => {
+            nativeSound.addPlayBackListener((e: any) => {
               this.position = e.currentPosition;
               this.duration = e.duration;
               if (this.onStatusUpdate) {
@@ -501,7 +517,25 @@ export namespace Audio {
                 });
               }
             });
+            if (!this.isPlayingState) {
+              // pauseAsync ran while startPlayer was in flight: pause the
+              // newly started player and keep the listener for resume.
+              await nativeSound.pausePlayer().catch(() => {});
+            }
           }
+        }
+      }
+    }
+
+    async setLoopAsync(loop: boolean) {
+      this.loop = Boolean(loop);
+      if (Platform.OS === "web") {
+        if (this.audio) this.audio.loop = this.loop;
+      } else if (this.nativeSound) {
+        try {
+          this.nativeSound.setLooping(this.loop);
+        } catch (err) {
+          console.warn("Audio setLooping failed:", err);
         }
       }
     }
@@ -516,6 +550,7 @@ export namespace Audio {
     }
 
     async unloadAsync() {
+      this.disposed = true;
       if (Platform.OS === "web") {
         if (this.intervalId) {
           clearInterval(this.intervalId);

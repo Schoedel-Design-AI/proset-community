@@ -29,12 +29,19 @@ type ModuleStateLike = { moduleName: string; effectiveEnabled?: boolean };
  * `UNSHIPPED_MODULES` in `server/usage-service.ts`, pinned to it by
  * `tests/lib/conversion-availability.test.ts`.
  *
+ * CE OVERRIDE: the CE does not ship the Saint Pack (a hosted premium pack — its
+ * conversion types are absent from the CE's `lib/utils.ts`, and the CE's
+ * `server/usage-service` override declares `UNSHIPPED_MODULES = new Set(["saint"])`).
+ * Main's copy emptied this set when the pack shipped on 2026-12-25; the CE keeps
+ * `saint` here so the client mirror still names exactly the packs the CE server
+ * refuses. Revisit if the CE ever ships the pack.
+ *
  * The server is what decides this — it refuses the enable request and drops the pack
  * from `/api/modules/self`. This copy answers the one question the server cannot: what
  * to do before that endpoint replies, or after it fails. Without it, "no module data"
  * would make every pack look unshipped and lock the whole menu.
  */
-export const UNSHIPPED_PACK_MODULES: ReadonlySet<string> = new Set(["saint"]);
+export const UNSHIPPED_PACK_MODULES: ReadonlySet<string> = new Set<string>(["saint"]);
 
 const TIER_RANK: Record<SubscriptionTier, number> = { free: 0, base: 1, pro: 2 };
 

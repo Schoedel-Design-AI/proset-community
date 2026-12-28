@@ -5,6 +5,7 @@ import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { storage } from "./storage";
 import { downloadFile as downloadBucketFile, fromBucketUri } from "./object-storage";
+import { encodeOneDrivePath } from "./onedrive-path";
 
 type EncryptedProviderConfig = {
   _encrypted: true;
@@ -458,7 +459,7 @@ async function ensureOneDriveFolder(accessToken: string, folderPath: string): Pr
 
   for (const part of parts) {
     currentPath = currentPath ? `${currentPath}/${part}` : part;
-    const checkUrl = `https://graph.microsoft.com/v1.0/me/drive/root:/${encodeURIComponent(currentPath)}`;
+    const checkUrl = `https://graph.microsoft.com/v1.0/me/drive/root:/${encodeOneDrivePath(currentPath)}`;
 
     const checkRes = await fetchWithRetry(
       checkUrl,
@@ -474,7 +475,7 @@ async function ensureOneDriveFolder(accessToken: string, folderPath: string): Pr
         : "";
 
       const createUrl = parentPath
-        ? `https://graph.microsoft.com/v1.0/me/drive/root:/${encodeURIComponent(parentPath)}:/children`
+        ? `https://graph.microsoft.com/v1.0/me/drive/root:/${encodeOneDrivePath(parentPath)}:/children`
         : `https://graph.microsoft.com/v1.0/me/drive/root/children`;
 
       const createRes = await fetchWithRetry(createUrl, {
@@ -512,7 +513,7 @@ async function uploadToOneDrive(
 
   const contentBuffer = typeof content === "string" ? Buffer.from(content, "utf-8") : content;
 
-  const uploadUrl = `https://graph.microsoft.com/v1.0/me/drive/root:/${encodeURIComponent(remotePath)}:/content`;
+  const uploadUrl = `https://graph.microsoft.com/v1.0/me/drive/root:/${encodeOneDrivePath(remotePath)}:/content`;
 
   const res = await fetchWithRetry(uploadUrl, {
     method: "PUT",
@@ -631,13 +632,17 @@ async function resolveBackupConfig(
           const refreshed = await refreshAccessToken(providerType, config.refreshToken);
           // Update the stored provider config with the new token
           const providers = await getAllProviders(userId);
+          const nextConfig = {
+            ...config,
+            accessToken: refreshed.accessToken,
+            expiresAt: refreshed.expiresAt,
+            ...(refreshed.refreshToken ? { refreshToken: refreshed.refreshToken } : {}),
+          };
           const match = providers.find((p) => p.provider === providerType);
           if (match) {
-            await updateProvider(match.id, userId, {
-              config: { ...config, accessToken: refreshed.accessToken, expiresAt: refreshed.expiresAt },
-            });
+            await updateProvider(match.id, userId, { config: nextConfig });
           }
-          return { ...config, accessToken: refreshed.accessToken };
+          return nextConfig;
         } catch (err: any) {
           console.error(`[backup] Token refresh failed for ${providerType}:`, err.message);
           // Fall through to try the existing token anyway

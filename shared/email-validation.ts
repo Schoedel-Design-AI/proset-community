@@ -18,21 +18,30 @@ const COMMON_DOMAIN_FIXES: Record<string, string> = {
   "yahoo.co": "yahoo.com",
 };
 
+export type EmailValidationErrorCode = "required" | "invalid" | "suggestion";
+
 export interface EmailValidationResult {
   valid: boolean;
   normalizedEmail?: string;
   error?: string;
+  errorCode?: EmailValidationErrorCode;
   suggestedEmail?: string;
+}
+
+export function getEmailValidationErrorKey(result: EmailValidationResult): "login.emailRequired" | "login.emailInvalid" | "login.emailSuggestion" {
+  if (result.errorCode === "required") return "login.emailRequired";
+  if (result.errorCode === "suggestion") return "login.emailSuggestion";
+  return "login.emailInvalid";
 }
 
 export function validateEmailAddress(rawEmail: string): EmailValidationResult {
   const normalizedEmail = rawEmail.trim().toLowerCase();
   if (!normalizedEmail) {
-    return { valid: false, error: "Email is required." };
+    return { valid: false, errorCode: "required", error: "Email is required." };
   }
 
   if (!EMAIL_REGEX.test(normalizedEmail)) {
-    return { valid: false, normalizedEmail, error: "Please enter a valid email address." };
+    return { valid: false, normalizedEmail, errorCode: "invalid", error: "Please enter a valid email address." };
   }
 
   const [localPart, domain] = normalizedEmail.split("@");
@@ -43,6 +52,7 @@ export function validateEmailAddress(rawEmail: string): EmailValidationResult {
       valid: false,
       normalizedEmail,
       suggestedEmail,
+      errorCode: "suggestion",
       error: `Please check the email address. Did you mean ${suggestedEmail}?`,
     };
   }

@@ -3,11 +3,12 @@
  *
  * Two channels feed the source-verification ledger:
  *   1. Academic channel (always on): OpenAlex + Semantic Scholar + ERIC +
- *      Crossref + PubMed + Springer + CORE — peer-reviewed journal literature
- *      only, merged by DOI, deduped, filtered to complete citations. ERIC,
- *      Crossref, and PubMed are keyless; OpenAlex works keyless (reduced
- *      budget) and Semantic Scholar keyless at 1 req/s. Keyed-dormant:
- *      Springer (free Basic key, SPRINGER_API_KEY) and CORE (stays dormant for
+ *      Crossref + PubMed + Springer + Consensus + CORE — peer-reviewed journal
+ *      literature only, merged by DOI, deduped, filtered to complete
+ *      citations. ERIC, Crossref, and PubMed are keyless; OpenAlex works
+ *      keyless (reduced budget) and Semantic Scholar keyless at 1 req/s.
+ *      Keyed-dormant: Springer (free Basic key, SPRINGER_API_KEY), Consensus
+ *      (consensus.app key, CONSENSUS_API_KEY) and CORE (stays dormant for
  *      Proset — licensing, see coreSearch). Each logs its absence instead of
  *      failing.
  *   2. Web channel (user toggle, handled in routes.ts via Groq browser_search):
@@ -70,7 +71,7 @@ export interface ResearchSource {
    * reduced budget). Keyed: semanticscholar, core (CORE pending a free
    * core.ac.uk key — provider skips silently + logs when unset).
    */
-  provider: "openalex" | "semanticscholar" | "eric" | "crossref" | "pubmed" | "springer" | "core";
+  provider: "openalex" | "semanticscholar" | "eric" | "crossref" | "pubmed" | "springer" | "consensus" | "core";
   abstract?: string | null;
   /** Open-access full-text URL (OpenAlex open_access / S2 openAccessPdf). Null = OA status unknown/absent. */
   oaUrl?: string | null;
@@ -877,6 +878,100 @@ export async function coreSearch(query: string, limit = 15): Promise<ResearchSou
   return coreItemsToSources(data.results || [], query);
 }
 
+// ---------------------------------------------------------------------------
+// Consensus (consensus.app) — keyed academic search API (CONSENSUS_API_KEY).
+// Verified live 2026-12-25: GET https://api.consensus.app/v1/search with the
+// key in the `x-api-key` header returns { results: [...] } and honours
+// page_size (Pro plans cap at 300, Free at 20; API echoes applied size). Each
+// record carries title, authors, publish_year, doi, url, journal_name,
+// publisher_name, abstract, citation_count, is_preprint.
+// Peer-review gate: drop preprints and records without a journal name — the
+// same journal-venue rule the other providers enforce. oaUrl stays null: the
+// record's `full_text_available` flag carries no readable full-text URL.
+// ---------------------------------------------------------------------------
+
+const CONSENSUS_BASE = "https://api.consensus.app/v1";
+
+// Consensus allows 1 request/second per account on every self-serve plan and
+// answers 429 with `retry-after` when calls overlap. Multi-query runs launch
+// their provider batches in PARALLEL, so serialize the Consensus leg (same
+// pattern as s2Throttle) — only this provider stalls, ~1.1s per extra query.
+let consensusTail: Promise<void> = Promise.resolve();
+function consensusThrottle<T>(fn: () => Promise<T>): Promise<T> {
+  const run = consensusTail.then(fn, fn);
+  const space = () => new Promise<void>((resolve) => setTimeout(resolve, 1100));
+  consensusTail = run.then(space, space);
+  return run;
+}
+
+export interface ConsensusWorkItem {
+  title?: string | null;
+  authors?: string[] | null;
+  publish_year?: number | string | null;
+  doi?: string | null;
+  url?: string | null;
+  journal_name?: string | null;
+  publisher_name?: string | null;
+  abstract?: string | null;
+  citation_count?: number | null;
+  is_preprint?: boolean | null;
+}
+
+/** Consensus results -> ResearchSource. Drops preprints and non-journal records (peer-review gate), then runs the shared relevance + complete-citation gates. */
+export function consensusItemsToSources(items: ConsensusWorkItem[], query: string): ResearchSource[] {
+  const out: ResearchSource[] = [];
+  for (const it of items || []) {
+    if (it.is_preprint === true || !it.journal_name) continue;
+    const authors = (it.authors || []).map((a) => (typeof a === "string" ? a : "")).filter(Boolean);
+    const year = Number(it.publish_year) || null;
+    const src: Omit<ResearchSource, "citable"> = {
+      title: it.title || "",
+      authors,
+      year,
+      doi: it.doi || null,
+      url: it.url || (it.doi ? `https://doi.org/${it.doi}` : null),
+      venue: it.journal_name || null,
+      publisher: it.publisher_name || null,
+      citationCount: Number(it.citation_count) || 0,
+      provider: "consensus",
+      abstract: it.abstract || null,
+      oaUrl: null,
+    };
+    if (!isTopicallyRelevant(src, query)) continue;
+    out.push({ ...src, citable: isCitable(src) });
+  }
+  return out;
+}
+
+export async function consensusSearch(query: string, limit = 15): Promise<ResearchSource[]> {
+  const key = process.env.CONSENSUS_API_KEY?.trim();
+  if (!key) {
+    console.info(
+      "research-sources: Consensus provider inactive — CONSENSUS_API_KEY unset; a key is issued from the Consensus API dashboard (consensus.app)",
+    );
+    return [];
+  }
+  // Pro plans allow page_size up to 300; the API caps a larger value to the
+  // key owner's plan and echoes the applied size in the response.
+  const params = new URLSearchParams({ query, page_size: String(Math.min(Math.max(limit, 1), 300)) });
+  const res = await consensusThrottle(() =>
+    fetch(`${CONSENSUS_BASE}/search?${params.toString()}`, {
+      headers: {
+        // Consensus authenticates with x-api-key, NOT Authorization: Bearer
+        // (Bearer is the MCP server's scheme at mcp.consensus.app/mcp).
+        "x-api-key": key,
+        "User-Agent": "Proset-research/1.0 (mailto:contact@schoedel.design)",
+      },
+      signal: AbortSignal.timeout(15000),
+    }),
+  );
+  if (!res.ok) {
+    if (res.status === 429) throw new Error("consensus_rate_limited");
+    throw new Error(`consensus_http_${res.status}`);
+  }
+  const data = (await res.json()) as { results?: ConsensusWorkItem[] };
+  return consensusItemsToSources(data.results || [], query);
+}
 
 function normalizeDoi(doi: string | null): string | null {
   if (!doi) return null;
@@ -1047,7 +1142,7 @@ export function capProviderDiverse(
 }
 
 /**
- * Run the academic channel for one query: all seven providers in parallel
+ * Run the academic channel for one query: all eight providers in parallel
  * (Promise.allSettled — one failing provider NEVER removes its data from the
  * merge), each contribution and failure NAMED in the logs (2026-11-30: the
  * silent-allSettled gap hid exactly which providers starved a run), merged
@@ -1067,6 +1162,7 @@ const ACADEMIC_PROVIDERS = [
   { name: "crossref", search: (q: string, n: number) => crossrefSearch(q, n) },
   { name: "pubmed", search: (q: string, n: number) => pubMedSearch(q, n) },
   { name: "springer", search: (q: string, n: number) => springerSearch(q, n) },
+  { name: "consensus", search: (q: string, n: number) => consensusSearch(q, n) },
   { name: "core", search: (q: string, n: number) => coreSearch(q, n) },
 ] as const;
 
@@ -1119,7 +1215,7 @@ async function runSingleQuery(
 /**
  * Run the academic channel for MULTIPLE queries (e.g. derived from a real
  * transcript by query extraction), with named per-provider telemetry, the
- * thin-ledger retry gate, and a report. Each query hits all seven providers;
+ * thin-ledger retry gate, and a report. Each query hits all eight providers;
  * results are merged by DOI and deduped, then capped at maxResults (default
  * 60). When a year window is requested: records outside the window are
  * dropped FIRST, but if that filter yields fewer than 5 records the

@@ -31,7 +31,7 @@ import { useResponsiveLayout } from "@/lib/useResponsiveLayout";
 import { useTextScale, sf, type TextScale } from "@/lib/typography";
 import { generatePasswordForRole } from "@/lib/password-generator";
 import { validatePassword } from "@/lib/password-validation";
-import { validateEmailAddress } from "@shared/email-validation";
+import { validateEmailAddress, getEmailValidationErrorKey } from "@shared/email-validation";
 import prosetLogo from "@/assets/images/icons-xai/105-navy-bg.png";
 import { resolvePostLoginRoute } from "@/lib/auth-redirect";
 import { trackPlausibleEventOnce } from "@/lib/plausible";
@@ -78,10 +78,17 @@ export default function LoginScreen() {
   // same 400px ceiling on wide screens.
   const { width: windowWidth } = useWindowDimensions();
   const resetSheetWidth = Math.min(windowWidth - 32, 400);
-  const params = useLocalSearchParams<{ tab?: string; verified?: string; from?: string; returnTo?: string; plan?: string; pack?: string; email?: string }>();
+  const params = useLocalSearchParams<{ tab?: string; verified?: string; from?: string; returnTo?: string; plan?: string; pack?: string; interval?: string; email?: string }>();
   const VALID_CREDIT_PACKS = new Set(["tokens_60k", "tokens_140k", "tokens_400k", "tokens_900k", "tokens_2m"]);
   const selectedPack = params.pack && VALID_CREDIT_PACKS.has(params.pack) ? params.pack : undefined;
-  const effectiveReturnTo = params.returnTo || (selectedPack ? `/settings/account?tab=subscription&pack=${selectedPack}` : undefined);
+  const planIntent = params.plan === "base" || params.plan === "pro" ? params.plan : undefined;
+  const effectiveReturnTo = params.returnTo
+    || (selectedPack ? `/settings/account?tab=subscription&pack=${selectedPack}` : undefined)
+    // A plan click on the landing page must land on the pricing screen after
+    // sign-in/login — the intent is stored for pre-selection, but it needs a
+    // destination or a returning user would be sent to Home with the choice
+    // silently forgotten.
+    || (planIntent ? `/choose-plan?plan=${planIntent}${params.interval === "year" ? "&interval=year" : ""}` : undefined);
   const fromLanding = params.from === "landing";
   const [mode, setMode] = useState<"login" | "register">(params.tab === "signup" ? "register" : "login");
   const [firstName, setFirstName] = useState("");
@@ -95,6 +102,7 @@ export default function LoginScreen() {
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [focusedField, setFocusedField] = useState<"email" | "password" | null>(null);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [generatedPw, setGeneratedPw] = useState("");
   const [pwCopied, setPwCopied] = useState(false);
@@ -298,7 +306,12 @@ export default function LoginScreen() {
   const submitResetRequest = async (isResend: boolean) => {
     const cleanEmail = resetEmail.trim().toLowerCase();
     if (!cleanEmail) {
-      setResetError(t("login.fillAllFields"));
+      setResetError(t("login.emailRequired" as any));
+      return;
+    }
+    const resetValidation = validateEmailAddress(cleanEmail);
+    if (!resetValidation.valid) {
+      setResetError(t(getEmailValidationErrorKey(resetValidation) as any, { email: resetValidation.suggestedEmail ?? "" }));
       return;
     }
     if (isResend) setResendBusy(true);
@@ -413,7 +426,7 @@ export default function LoginScreen() {
 
     const emailValidation = validateEmailAddress(cleanEmail);
     if (!emailValidation.valid) {
-      setError(emailValidation.error || "Please enter a valid email address.");
+      setError(t(getEmailValidationErrorKey(emailValidation) as any, { email: emailValidation.suggestedEmail ?? "" }));
       return;
     }
 
@@ -930,12 +943,14 @@ export default function LoginScreen() {
               <>
             <View style={styles.inputGroup}>
               <Text style={styles.label}>{t("login.email")}</Text>
-              <View style={styles.inputContainer}>
+              <View style={[styles.inputContainer, focusedField === "email" && styles.inputContainerFocused]}>
                 <Feather name="mail" size={18} color={Colors.textMuted} style={styles.inputIcon} />
                 <TextInput
                   style={styles.input}
                   value={email}
                   onChangeText={(text) => { setEmail(text); clearError(); }}
+                  onFocus={() => setFocusedField("email")}
+                  onBlur={() => setFocusedField((prev) => (prev === "email" ? null : prev))}
                   placeholderTextColor={Colors.textMuted}
                   keyboardType="email-address"
                   autoCapitalize="none"
@@ -979,12 +994,14 @@ export default function LoginScreen() {
                   <Text style={styles.pwReqsText}>{t("login.passwordRequirements")}</Text>
                 </View>
               )}
-              <View style={styles.inputContainer}>
+              <View style={[styles.inputContainer, focusedField === "password" && styles.inputContainerFocused]}>
                 <Feather name="lock" size={18} color={Colors.textMuted} style={styles.inputIcon} />
                 <TextInput
                   style={styles.input}
                   value={password}
                   onChangeText={(text) => { setPassword(text); clearError(); }}
+                  onFocus={() => setFocusedField("password")}
+                  onBlur={() => setFocusedField((prev) => (prev === "password" ? null : prev))}
                   placeholderTextColor={Colors.textMuted}
                   secureTextEntry={!showPassword}
                   autoCapitalize="none"
@@ -1560,6 +1577,10 @@ const makeStyles = (ts: TextScale) => StyleSheet.create({
     borderRadius: 12,
     overflow: "hidden",
   },
+  inputContainerFocused: {
+    borderWidth: 2,
+    borderColor: Colors.primary,
+  },
   inputIcon: {
     marginLeft: 14,
     flexShrink: 0,
@@ -1573,13 +1594,15 @@ const makeStyles = (ts: TextScale) => StyleSheet.create({
     backgroundColor: "transparent",
     paddingVertical: 14,
     paddingHorizontal: 12,
-    ...(Platform.OS === "web" ? ({ outlineStyle: "none", outlineWidth: 0 } as any) : {}),
   },
   eyeButton: {
     paddingVertical: 14,
     paddingLeft: 8,
     paddingRight: 12,
+    minWidth: 44,
     flexShrink: 0,
+    alignItems: "center",
+    justifyContent: "center",
   },
   generateRow: {
     flexDirection: "row" as const,

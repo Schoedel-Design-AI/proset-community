@@ -887,6 +887,12 @@ img,svg{display:block;max-width:100%;height:auto}
 
 
 .lang-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 6px;
   font-size: 0.7rem;
   font-weight: 500;
   color: var(--brand-textMuted);
@@ -953,6 +959,8 @@ img,svg{display:block;max-width:100%;height:auto}
 .header-btn-outline {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  min-height: 44px;
   font-size: 0.875rem;
   font-weight: 600;
   color: var(--brand-primary);
@@ -967,6 +975,8 @@ img,svg{display:block;max-width:100%;height:auto}
 .header-btn-primary {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  min-height: 44px;
   font-size: 0.875rem;
   font-weight: 600;
   color: var(--brand-background);
@@ -983,6 +993,7 @@ img,svg{display:block;max-width:100%;height:auto}
 .android-btn {
   display: inline-flex;
   align-items: center;
+  min-height: 44px;
   gap: 0.5rem;
   color: var(--brand-text);
   background-color: var(--brand-surfaceLight);

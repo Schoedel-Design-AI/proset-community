@@ -24,6 +24,7 @@ import PrivacyScreen from "../app/privacy";
 import RefundScreen from "../app/refund";
 import DocumentationScreen from "../app/documentation";
 import TermsScreen from "../app/terms";
+import AccessibilityScreen from "../app/accessibility";
 import ResetPasswordScreen from "../app/reset-password";
 
 import VerifyEmailScreen from "../app/verify-email";
@@ -454,6 +455,7 @@ const NativeRouterWrapper: React.FC<{ children: React.ReactNode }> = ({ children
         refund: "refund",
         documentation: "documentation",
         terms: "terms",
+        accessibility: "accessibility",
         "reset-password": "reset-password",
         "verify-email": "verify-email",
         "mfa-setup": "mfa-setup",
@@ -536,6 +538,7 @@ const NativeSettingsPreferencesScreen = createNativeScreen(SettingsPreferencesSc
 const NativeSettingsDeveloperScreen = createNativeScreen(SettingsDeveloperScreen);
 
 const NativePrivacyScreen = createNativeScreen(PrivacyScreen);
+const NativeAccessibilityScreen = createNativeScreen(AccessibilityScreen);
 const NativeRefundScreen = createNativeScreen(RefundScreen);
 const NativeDocumentationScreen = createNativeScreen(DocumentationScreen);
 const NativeTermsScreen = createNativeScreen(TermsScreen);
@@ -588,6 +591,7 @@ const NativeStackContent: React.FC = () => {
       <StackNav.Screen name="settings/developer" component={NativeSettingsDeveloperScreen} />
 
       <StackNav.Screen name="privacy" component={NativePrivacyScreen} />
+      <StackNav.Screen name="accessibility" component={NativeAccessibilityScreen} />
       <StackNav.Screen name="refund" component={NativeRefundScreen} />
       <StackNav.Screen name="documentation" component={NativeDocumentationScreen} />
       <StackNav.Screen name="terms" component={NativeTermsScreen} />
@@ -625,6 +629,7 @@ export const Stack: any = ({ children, screenOptions }: any) => {
           <Route path="/refund" element={<RefundScreen />} />
           <Route path="/documentation" element={<DocumentationScreen />} />
           <Route path="/terms" element={<TermsScreen />} />
+          <Route path="/accessibility" element={<AccessibilityScreen />} />
           <Route path="/reset-password" element={<ResetPasswordScreen />} />
 
           <Route path="/verify-email" element={<VerifyEmailScreen />} />

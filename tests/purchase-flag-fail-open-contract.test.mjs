@@ -67,37 +67,26 @@ test("AI Credit packs are never routed through the parked-product helper", async
   );
 });
 
-test("plan purchases are parked server-side behind an explicit-true flag", async () => {
+test("plan purchases fail open in the server policy like add-ons", async () => {
   const policy = await read("server/billing-policy.ts");
   assert.match(
     policy,
-    /planPurchasesEnabled: enabledOnlyWhenExplicitlyTrue\(process\.env\.PROSET_PLAN_PURCHASES_ENABLED\)/,
-    "plan checkout must default to parked (the prepaid kill switch)",
+    /planPurchasesEnabled: enabledUnlessExplicitlyFalse\(process\.env\.PROSET_PLAN_PURCHASES_ENABLED\)/,
+    "plan checkout is a product being sold again and must default to selling",
   );
 });
 
-test("no client surface sells a subscription plan", async () => {
-  // The panel is the credit-pack surface: it must not carry plan gating at all
-  // (it did — a `["base","pro"]` card loop — until the plans were retired).
-  const panel = await read("app/settings/_subscription-panel.tsx");
-  assert.doesNotMatch(panel, /planPurchasesEnabled/, "the credit panel must not gate on plan purchases");
-  assert.doesNotMatch(
-    panel,
-    /\["base",\s*"pro"\]/,
-    "the retired plan-card loop must not come back to the credit panel",
-  );
-
-  // choose-plan keeps the plan grid ONLY behind the parked-flag branch, with the
-  // prepaid first-run card as the standing path.
+test("plans and credit packs are both sellable on the client pricing surfaces", async () => {
+  // choose-plan carries the plan grid, the pack ladder beside it, and both
+  // purchase paths (Stripe on web, RevenueCat on Android). The subscription
+  // panel is the billing hub with a plan entry point and the pack ladder.
   const choosePlan = await read("app/choose-plan.tsx");
-  assert.match(
-    choosePlan,
-    /planPurchasesEnabled \? \(/,
-    "the plan grid must sit behind the parked-flag branch",
-  );
-  assert.match(
-    choosePlan,
-    /testID="prepaid-start-card"/,
-    "the prepaid first-run card must be the standing path when plans are parked",
-  );
+  assert.match(choosePlan, /planPurchasesEnabled \? \(/, "the plan grid must be rendered");
+  assert.match(choosePlan, /"credit-packs-card"/, "the pack ladder must sit beside the plans");
+  assert.match(choosePlan, /\/api\/stripe\/checkout-plan/, "web plan checkout must be wired");
+  assert.match(choosePlan, /purchasePackage\(pkg\)/, "Android plan purchase must be wired");
+
+  const panel = await read("app/settings/_subscription-panel.tsx");
+  assert.match(panel, /testID="open-plans"/, "the billing panel must route to the plan surface");
+  assert.match(panel, /TOKEN_PACK_IDS\.map\(/, "the billing panel must still sell credit packs");
 });

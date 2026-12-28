@@ -440,6 +440,7 @@ export default function ResetPasswordScreen() {
                       onPress={() => setShowPassword(!showPassword)}
                       style={styles.eyeButton}
                       accessibilityRole="button"
+                      accessibilityLabel={showPassword ? t("a11y.hidePassword") : t("a11y.showPassword")}
                     >
                       <Feather name={showPassword ? "eye-off" : "eye"} size={18} color={Colors.textMuted} />
                     </Pressable>
@@ -482,6 +483,7 @@ export default function ResetPasswordScreen() {
                       onPress={() => setShowConfirmPassword(!showConfirmPassword)}
                       style={styles.eyeButton}
                       accessibilityRole="button"
+                      accessibilityLabel={showConfirmPassword ? t("a11y.hidePassword") : t("a11y.showPassword")}
                     >
                       <Feather name={showConfirmPassword ? "eye-off" : "eye"} size={18} color={Colors.textMuted} />
                     </Pressable>
@@ -631,7 +633,10 @@ const makeStyles = (ts: TextScale) => StyleSheet.create({
     paddingVertical: 14,
     paddingLeft: 8,
     paddingRight: 12,
+    minWidth: 44,
     flexShrink: 0,
+    alignItems: "center",
+    justifyContent: "center",
   },
   passwordHint: {
     fontSize: sf(12, ts),

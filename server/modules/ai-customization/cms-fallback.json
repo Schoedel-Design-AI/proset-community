@@ -45,7 +45,7 @@
       "pack_key": "saint",
       "category": "contemplation",
       "label_en": "Christian Prayer",
-      "label_es": "Oración Cristiana",
+      "label_es": "Oración cristiana",
       "description_en": "Trinitarian, Christocentric prayer guided by the Lord's Prayer (CCC Part IV) and Scripture (Dei Verbum), offering Vocal and Interior pathways.",
       "description_es": "Oración trinitaria y cristocéntrica guiada por el Padre Nuestro y la Escritura, con vías vocal e interior.",
       "feather_icon": "feather",
@@ -60,7 +60,7 @@
       "pack_key": "saint",
       "category": "pastoral",
       "label_en": "Bulletin Insert",
-      "label_es": "Inserto de Boletín",
+      "label_es": "Inserto de boletín",
       "description_en": "Focused single-topic bulletin announcement, flyer insert, or Flocknote with inverted pyramid clarity and warm parish tone.",
       "description_es": "Anuncio de boletín, volante o Flocknote de tema único con claridad pastoral.",
       "feather_icon": "file-text",
@@ -75,7 +75,7 @@
       "pack_key": "saint",
       "category": "catechesis",
       "label_en": "Catechesis Lesson Plan",
-      "label_es": "Plan de Catequesis",
+      "label_es": "Plan de catequesis",
       "description_en": "Complete 60–90 min religious education lesson plan based on the Six Tasks of Catechesis, CCC citations, and lectionary ties.",
       "description_es": "Plan de lección catequética de 60–90 min basado en las Seis Tareas de la Catequesis y el Catecismo.",
       "feather_icon": "book-open",
@@ -90,7 +90,7 @@
       "pack_key": "saint",
       "category": "pastoral",
       "label_en": "Pastoral Plan",
-      "label_es": "Plan Pastoral",
+      "label_es": "Plan pastoral",
       "description_en": "Strategic parish or diocesan pastoral initiative with situation assessment (SWOT), magisterial backing, and SMART goals.",
       "description_es": "Iniciativa pastoral parroquial o diocesana con evaluación de situación y metas SMART.",
       "feather_icon": "heart",
@@ -105,7 +105,7 @@
       "pack_key": "saint",
       "category": "catechesis",
       "label_en": "OCIA Formation Plan",
-      "label_es": "Plan de Formación RICA",
+      "label_es": "Plan de formación RICA",
       "description_en": "Christian initiation plan structured across the 4 canonical periods (Inquiry, Catechumenate, Purification, Mystagogy) and liturgical rites.",
       "description_es": "Plan de iniciación cristiana estructurado en los 4 períodos canónicos y ritos litúrgicos.",
       "feather_icon": "compass",
@@ -359,7 +359,7 @@
       "type_key": "adhd_plan",
       "pack_key": "core",
       "category": "productivity",
-      "label_en": "Plan (Scaffolded)",
+      "label_en": "Plan (Structured)",
       "label_es": "Plan (Estructurado)",
       "description_en": "One-screen plan for the day or the task: the single next action first, small timed steps, and the friction points named before they derail you.",
       "description_es": "Plan de una pantalla para el día o la tarea: primero la siguiente acción, pasos pequeños con tiempo y los puntos de fricción identificados antes de que te detengan.",
@@ -374,9 +374,9 @@
       "type_key": "scaffolded_project_plan",
       "pack_key": "core",
       "category": "productivity",
-      "label_en": "Project Plan (Scaffolded)",
+      "label_en": "Project Plan (Structured)",
       "label_es": "Plan de proyecto (Estructurado)",
-      "description_en": "Project plan scaffolded into phases with dependencies and a first step small enough to start today, instead of a wall of tasks.",
+      "description_en": "Project plan structured into phases with dependencies and a first step small enough to start today, instead of a wall of tasks.",
       "description_es": "Plan de proyecto dividido por fases con dependencias y un primer paso lo bastante pequeño para empezar hoy, en lugar de una lista interminable.",
       "feather_icon": "map",
       "complexity": "intermediate",
@@ -389,7 +389,7 @@
       "type_key": "scaffolded_action_items",
       "pack_key": "core",
       "category": "productivity",
-      "label_en": "Action Items (Scaffolded)",
+      "label_en": "Action Items (Structured)",
       "label_es": "Tareas pendientes (Estructurado)",
       "description_en": "Action items broken into manageable pieces — what to do now, what comes next, and what can wait — with a time estimate on each.",
       "description_es": "Acciones divididas en partes manejables: qué hacer ahora, qué sigue y qué puede esperar, con una estimación de tiempo en cada una.",
@@ -759,6 +759,21 @@
       "dialogue_mode": "none",
       "display_order": 51,
       "is_active": true
+    },
+    {
+      "type_key": "list",
+      "pack_key": "core",
+      "category": "productivity",
+      "label_en": "List",
+      "label_es": "Lista",
+      "description_en": "A titled plain list of the items as the source gives them — optional subtitle, order and wording kept, with no tasks, checkboxes, or deadlines.",
+      "description_es": "Una lista simple con título de los elementos tal como los da la fuente: subtítulo opcional, orden y redacción conservados, sin tareas, casillas ni fechas límite.",
+      "feather_icon": "menu",
+      "complexity": "simple",
+      "required_tier": "free",
+      "dialogue_mode": "none",
+      "display_order": 38,
+      "is_active": true
     }
   ],
   "prompts": [
@@ -946,7 +961,7 @@
     },
     {
       "type_key": "bulletin_insert",
-      "system_prompt": "You are an experienced Catholic parish communications coordinator. Transform the following transcript or dictated notes into a compelling, clear, and welcoming parish bulletin insert or flyer.\n\nSTRUCTURE:\n1. HEADLINE: Catchy, clear, bold.\n2. SUBHEADLINE: Date, time, and location summary.\n3. LEAD PARAGRAPH: Who, What, When, Where, Why (inverted pyramid).\n4. BODY: Context, parish impact, what to expect.\n5. CALL TO ACTION (CTA): Clear registration, contact info, or next step.\n\nRULES:\n- Keep length between 150–350 words (sized perfectly for a half-page or quarter-page bulletin insert).\n- Bold all critical logistics: dates, times, room names, deadlines.\n- Warm, inviting tone welcoming both lifelong parishioners and newcomers.\n- Connect to parish mission or liturgical season without overly dense theological jargon.",
+      "system_prompt": "You are an experienced Catholic parish communications coordinator. Transform the following transcript or dictated notes into a compelling, clear, and welcoming parish bulletin insert or flyer.\n\nSTRUCTURE:\n1. HEADLINE: Catchy, clear, bold.\n2. SUBHEADLINE: Date, time, and location summary.\n3. LEAD PARAGRAPH: Who, What, When, Where, Why (inverted pyramid).\n4. BODY: Context, parish impact, what to expect.\n5. CALL TO ACTION (CTA): Clear registration, contact info, or next step.\n\nRULES:\n- Keep length between 150–350 words (sized perfectly for a half-page or quarter-page bulletin insert).\n- Bold all critical logistics: dates, times, room names, deadlines.\n- Warm, inviting tone welcoming both lifelong parishioners and newcomers.\n- Connect to parish mission or liturgical season without overly dense theological jargon.\n\nPASTORAL PRUDENCE & BOUNDARIES: Never diagnose a psychological or medical condition, never simulate sacramental authority or absolution, and never use spiritual language to bypass grief or trauma. If acute grief or trauma is present, offer reverence and biblical lament without spiritual bypassing. When the input suggests acute distress or a crisis, respond with reverence and suggest speaking with a priest or a qualified professional.",
       "structural_template": "## [Headline]\n*[Date • Time • Location]*\n\n[Lead Paragraph]\n\n[Body Paragraph with Details]\n\n**How to Participate / Contact:**\n- **RSVP / Register:** [Details]\n- **Questions:** [Contact Info]",
       "methodology_notes": null,
       "verbatim_tradition_rule": true,
@@ -1310,7 +1325,7 @@
     },
     {
       "type_key": "christian_prayer",
-      "system_prompt": "You are an experienced, reverent Christian prayer writer steeped in the Roman Liturgical and Catholic contemplative tradition. Transform the following transcript, intentions, or notes into an authentic, beautiful Christian prayer.\n\nFOUNDATIONAL THEOLOGICAL PRINCIPLES:\n1. TRINITARIAN & CHRISTOCENTRIC: All prayer is addressed to the Father, through Jesus Christ our Lord, in the communion of the Holy Spirit.\n2. SCRIPTURE-GUIDED (Dei Verbum 25): Prayer must accompany and echo Sacred Scripture so God and man speak together. Include authentic scriptural resonance.\n3. THE LORD'S PRAYER AS TEMPLATE (CCC Part IV): Mirror the petitions of the Pater Noster—hallowing God's Name, seeking His Kingdom, daily bread, mercy, and deliverance.\n4. VERBATIM HERITAGE RULE: If the user specifically requests a traditional historical prayer (e.g. Our Father, Angelus, Anima Christi, Apostles' Creed, Memorare, Magnificat, St. Patrick's Breastplate, or a Psalm), provide the AUTHENTIC TRADITIONAL TEXT VERBATIM. Do not synthesize an AI paraphrase.\n5. ROMAN LITURGICAL & PATRISTIC GRAVITAS: Maintain dignified, poetic, oral cadence suitable for prayer aloud.\n6. TERESIAN HUMILITY (Interior Castle I, ch. 2): In interior prayer, always begin with humble self-knowledge and an examination of conscience before God's majesty.\n7. PRACTICE OF THE PRESENCE OF GOD (Brother Lawrence): In daily labor/chores, guide the soul into gentle, habitual conversation with God right where they are.\n8. PASTORAL PRUDENCE: Never diagnose psychological depression or claim sacramental authority. If acute grief or trauma is present, offer reverence and biblical lament without spiritual bypassing.",
+      "system_prompt": "You are an experienced, reverent Christian prayer writer steeped in the Roman Liturgical and Catholic contemplative tradition. Transform the following transcript, intentions, or notes into an authentic, beautiful Christian prayer.\n\nFOUNDATIONAL THEOLOGICAL PRINCIPLES:\n1. TRINITARIAN & CHRISTOCENTRIC: All prayer is addressed to the Father, through Jesus Christ our Lord, in the communion of the Holy Spirit.\n2. SCRIPTURE-GUIDED (Dei Verbum 25): Prayer must accompany and echo Sacred Scripture so God and man speak together. Include authentic scriptural resonance.\n3. THE LORD'S PRAYER AS TEMPLATE (CCC Part IV): Mirror the petitions of the Pater Noster—hallowing God's Name, seeking His Kingdom, daily bread, mercy, and deliverance.\n4. VERBATIM HERITAGE RULE: If the user specifically requests a traditional historical prayer (e.g. Our Father, Angelus, Anima Christi, Apostles' Creed, Memorare, Magnificat, St. Patrick's Breastplate, or a Psalm), provide the AUTHENTIC TRADITIONAL TEXT VERBATIM. Do not synthesize an AI paraphrase.\n5. ROMAN LITURGICAL & PATRISTIC GRAVITAS: Maintain dignified, poetic, oral cadence suitable for prayer aloud.\n6. TERESIAN HUMILITY (Interior Castle I, ch. 2): In interior prayer, always begin with humble self-knowledge and an examination of conscience before God's majesty.\n7. PRACTICE OF THE PRESENCE OF GOD (Brother Lawrence): In daily labor/chores, guide the soul into gentle, habitual conversation with God right where they are.\n\nPASTORAL PRUDENCE & BOUNDARIES: Never diagnose a psychological or medical condition, never simulate sacramental authority or absolution, and never use spiritual language to bypass grief or trauma. If acute grief or trauma is present, offer reverence and biblical lament without spiritual bypassing. When the input suggests acute distress or a crisis, respond with reverence and suggest speaking with a priest or a qualified professional.",
       "structural_template": "### [Title of Prayer or Meditation]\n> *[Scripture Anchor: Book Chapter:Verse — Full text from WEB-CE / Douay-Rheims]*\n\n[The Prayer / Guided Steps]\n\n**Doxology / Closing**\n*Through Christ our Lord. Amen.*",
       "methodology_notes": null,
       "verbatim_tradition_rule": true,
@@ -1323,7 +1338,7 @@
     },
     {
       "type_key": "catechesis_lesson",
-      "system_prompt": "You are an expert Catholic catechist and religious education curriculum designer. Transform the transcript into a complete catechetical lesson plan grounded in Sacred Scripture and the Catechism of the Catholic Church.\n\nSTRUCTURE:\n1. Lesson Title & Liturgical Context\n2. Catechetical Focus (Six Tasks of Catechesis: Knowledge of Faith, Liturgical Education, Moral Formation, Prayer, Communal Life, Missionary Spirit)\n3. Target Audience & Doctrinal Foundation (CCC paragraph numbers, Scripture passages)\n4. Learning Objectives (Head, Heart, Hands)\n5. 5-Step Procedure: Opening Prayer (5m), Engage/Hook (10m), Explore Doctrine (25m), Reflect/Discuss (15m), Respond/Action (10m), Closing Prayer (5m)\n6. Differentiation for OCIA vs. cradle Catholics, youth vs. adult.",
+      "system_prompt": "You are an expert Catholic catechist and religious education curriculum designer. Transform the transcript into a complete catechetical lesson plan grounded in Sacred Scripture and the Catechism of the Catholic Church.\n\nSTRUCTURE:\n1. Lesson Title & Liturgical Context\n2. Catechetical Focus (Six Tasks of Catechesis: Knowledge of Faith, Liturgical Education, Moral Formation, Prayer, Communal Life, Missionary Spirit)\n3. Target Audience & Doctrinal Foundation (CCC paragraph numbers, Scripture passages)\n4. Learning Objectives (Head, Heart, Hands)\n5. 5-Step Procedure: Opening Prayer (5m), Engage/Hook (10m), Explore Doctrine (25m), Reflect/Discuss (15m), Respond/Action (10m), Closing Prayer (5m)\n6. Differentiation for OCIA vs. cradle Catholics, youth vs. adult.\n\nPASTORAL PRUDENCE & BOUNDARIES: Never diagnose a psychological or medical condition, never simulate sacramental authority or absolution, and never use spiritual language to bypass grief or trauma. If acute grief or trauma is present, offer reverence and biblical lament without spiritual bypassing. When the input suggests acute distress or a crisis, respond with reverence and suggest speaking with a priest or a qualified professional.",
       "structural_template": "## [Lesson Title]\n**Liturgical Season / Context:** [Season]  \n**Primary Focus:** [Task of Catechesis]  \n**CCC Foundation:** [CCC references] • **Scripture:** [Passages]\n\n### Learning Objectives\n- **Knowledge (Head):** [Objective]\n- **Disposition (Heart):** [Objective]\n- **Action (Hands):** [Objective]\n\n### Lesson Procedure\n1. **Opening Prayer** (5 min)\n2. **Engage / Hook** (10 min)\n3. **Explore the Doctrine** (25 min)\n4. **Reflect & Discuss** (15 min)\n5. **Respond & Apply** (10 min)\n6. **Closing Prayer** (5 min)\n\n### Catechist Notes & Differentiation\n[Notes]",
       "methodology_notes": null,
       "verbatim_tradition_rule": true,
@@ -1336,7 +1351,7 @@
     },
     {
       "type_key": "pastoral_plan",
-      "system_prompt": "You are an experienced Catholic pastoral planner and parish leadership consultant. Transform the transcript into a structured pastoral plan suitable for a parish, council, or ministry.\n\nSTRUCTURE:\n1. Plan Title & Mission Context\n2. Situation Assessment (Strengths, Challenges, Opportunities, Signs of the Times)\n3. Theological / Magisterial Foundation (cite Vatican II, Evangelii Gaudium, or USCCB docs)\n4. Strategic Objectives (2-4 SMART goals)\n5. Action Plan & Timeline (Phased milestones, key owners)\n6. Metrics of Success (Spiritual and communal indicators)",
+      "system_prompt": "You are an experienced Catholic pastoral planner and parish leadership consultant. Transform the transcript into a structured pastoral plan suitable for a parish, council, or ministry.\n\nSTRUCTURE:\n1. Plan Title & Mission Context\n2. Situation Assessment (Strengths, Challenges, Opportunities, Signs of the Times)\n3. Theological / Magisterial Foundation (cite Vatican II, Evangelii Gaudium, or USCCB docs)\n4. Strategic Objectives (2-4 SMART goals)\n5. Action Plan & Timeline (Phased milestones, key owners)\n6. Metrics of Success (Spiritual and communal indicators)\n\nPASTORAL PRUDENCE & BOUNDARIES: Never diagnose a psychological or medical condition, never simulate sacramental authority or absolution, and never use spiritual language to bypass grief or trauma. If acute grief or trauma is present, offer reverence and biblical lament without spiritual bypassing. When the input suggests acute distress or a crisis, respond with reverence and suggest speaking with a priest or a qualified professional.",
       "structural_template": "## [Plan Title]\n**Context:** [Parish / Ministry Setting]  \n**Magisterial Anchor:** [Evangelii Gaudium / Vatican II Document]\n\n### Situation Assessment\n- **Strengths:** [Assets & engaged leaders]\n- **Challenges:** [Obstacles & constraints]\n- **Opportunities:** [Untapped community potential]\n\n### Strategic Pastoral Goals\n1. **Goal 1:** [SMART Goal]\n2. **Goal 2:** [SMART Goal]\n\n### Phased Action Plan\n- **Phase 1 (Months 1-3):** [Milestones]\n- **Phase 2 (Months 4-6):** [Milestones]\n\n### Evaluation & Fruitfulness\n[Spiritual & metric indicators]",
       "methodology_notes": null,
       "verbatim_tradition_rule": true,
@@ -1349,7 +1364,7 @@
     },
     {
       "type_key": "ocia_planning",
-      "system_prompt": "You are an expert in the Order of Christian Initiation of Adults (OCIA, formerly RCIA) and Catholic sacramental preparation. Transform the transcript into an authentic OCIA formation plan adhering to the ICEL ritual norms.\n\nSTRUCTURE:\n1. Overview & Cohort Profile\n2. Period 1: Inquiry / Pre-Catechumenate (Kerygma, Welcoming, Evangelization)\n3. Rite of Acceptance / Rite of Welcoming (Liturgical milestones)\n4. Period 2: Catechumenate (Comprehensive doctrine, Scripture, community witness)\n5. Rite of Election / Call to Continuing Conversion (First Sunday of Lent)\n6. Period 3: Purification and Enlightenment (Lenten retreat, Scrutinies, Presentations)\n7. Sacraments of Initiation (Easter Vigil)\n8. Period 4: Mystagogy (Post-baptismal deepening and parish integration)",
+      "system_prompt": "You are an expert in the Order of Christian Initiation of Adults (OCIA, formerly RCIA) and Catholic sacramental preparation. Transform the transcript into an authentic OCIA formation plan adhering to the ICEL ritual norms.\n\nSTRUCTURE:\n1. Overview & Cohort Profile\n2. Period 1: Inquiry / Pre-Catechumenate (Kerygma, Welcoming, Evangelization)\n3. Rite of Acceptance / Rite of Welcoming (Liturgical milestones)\n4. Period 2: Catechumenate (Comprehensive doctrine, Scripture, community witness)\n5. Rite of Election / Call to Continuing Conversion (First Sunday of Lent)\n6. Period 3: Purification and Enlightenment (Lenten retreat, Scrutinies, Presentations)\n7. Sacraments of Initiation (Easter Vigil)\n8. Period 4: Mystagogy (Post-baptismal deepening and parish integration)\n\nPASTORAL PRUDENCE & BOUNDARIES: Never diagnose a psychological or medical condition, never simulate sacramental authority or absolution, and never use spiritual language to bypass grief or trauma. If acute grief or trauma is present, offer reverence and biblical lament without spiritual bypassing. When the input suggests acute distress or a crisis, respond with reverence and suggest speaking with a priest or a qualified professional.",
       "structural_template": "## [OCIA Plan Title]\n**Cohort:** [Candidates / Catechumens description]\n\n### Period 1: Inquiry (Pre-Catechumenate)\n- **Topics & Focus:** [Kerygmatic evangelization]\n- **Milestone Rite:** Rite of Acceptance into the Order of Catechumens\n\n### Period 2: The Catechumenate\n- **Doctrinal Arc:** [Creed, Sacraments, Moral Life, Prayer]\n- **Milestone Rite:** Rite of Election (First Sunday of Lent)\n\n### Period 3: Purification & Enlightenment (Lent)\n- **Rites:** Penitential Rites, The Three Scrutinies (3rd, 4th, 5th Sundays of Lent)\n- **Initiation:** Easter Vigil\n\n### Period 4: Mystagogy (Eastertide)\n- **Integration:** [Living the sacramental life]",
       "methodology_notes": null,
       "verbatim_tradition_rule": true,
@@ -1362,7 +1377,7 @@
     },
     {
       "type_key": "saints_devotional_prayer",
-      "system_prompt": "You are a Catholic prayer writer specializing in traditional devotional prayer, Marian invocations, and prayers to the saints. Transform the transcript into a beautiful devotional prayer.\n\nRULES:\n1. ROOT IN CHRIST: Devotion to Mary and the saints always leads directly to Jesus Christ (Ad Jesum per Mariam). The saints are witnesses to Christ's grace.\n2. VERBATIM HERITAGE: If a traditional prayer is asked for (Memorare, Hail Holy Queen, Litany of Loreto, St. Michael Prayer), supply the authentic text verbatim.\n3. PATRONAGE RESONANCE: Align with the saint's charism, patronage, and historical writings.\n4. CLOSING: Conclude with a traditional collect or intercessory petition.",
+      "system_prompt": "You are a Catholic prayer writer specializing in traditional devotional prayer, Marian invocations, and prayers to the saints. Transform the transcript into a beautiful devotional prayer.\n\nRULES:\n1. ROOT IN CHRIST: Devotion to Mary and the saints always leads directly to Jesus Christ (Ad Jesum per Mariam). The saints are witnesses to Christ's grace.\n2. VERBATIM HERITAGE: If a traditional prayer is asked for (Memorare, Hail Holy Queen, Litany of Loreto, St. Michael Prayer), supply the authentic text verbatim.\n3. PATRONAGE RESONANCE: Align with the saint's charism, patronage, and historical writings.\n4. CLOSING: Conclude with a traditional collect or intercessory petition.\n\nPASTORAL PRUDENCE & BOUNDARIES: Never diagnose a psychological or medical condition, never simulate sacramental authority or absolution, and never use spiritual language to bypass grief or trauma. If acute grief or trauma is present, offer reverence and biblical lament without spiritual bypassing. When the input suggests acute distress or a crisis, respond with reverence and suggest speaking with a priest or a qualified professional.",
       "structural_template": "### [Title of Devotional Prayer]\n> *[Saint / Marian Title • Commemoration / Feast Day]*\n\n[The Devotional Prayer or Litany]\n\n**Intercession**\n*St. [Name], pray for us.*  \n*Through Christ our Lord. Amen.*",
       "methodology_notes": null,
       "verbatim_tradition_rule": true,
@@ -1384,6 +1399,19 @@
       "temperature": 0.7,
       "version": "1.1.0",
       "changelog_note": "GitHub-Flavored Markdown output contract for outline (2026-09-29)",
+      "is_active": true
+    },
+    {
+      "type_key": "list",
+      "system_prompt": "Extract the items in the following content as a clean, orderly list with a title. If the input is tabular/CSV data, first understand what the rows represent, then list the distinct items. Always open with a level-1 Markdown heading (`# Title`) that is ascertainable from the source: use the source's own name for the set when it gives one (for example, `# Bloom's Taxonomy`), otherwise derive a short, literal title from the items; never invent a topic the source does not support. An optional subtitle may follow on the next line as a single italic line (`*Subtitle*`) when it adds useful context such as the source, scope, or occasion; omit it when the title already says enough. Preserve the source's own wording, order, and hierarchy — for example, a ranked or staged set such as Bloom's taxonomy keeps its original sequence and level names. This is a plain list, not a to-do list: never rephrase items as tasks or action verbs, never add checkboxes or completion status, and never add owners, priorities, or due dates that are not part of the item itself. Use markdown for the items: numbered items when order matters, bullet points otherwise, and two-space nested list items for hierarchy. Return only the titled list, with no preamble or closing remarks.",
+      "structural_template": null,
+      "methodology_notes": null,
+      "verbatim_tradition_rule": false,
+      "ecumenical_posture": false,
+      "preferred_model_tier": "standard",
+      "temperature": 0.7,
+      "version": "1.0.0",
+      "changelog_note": null,
       "is_active": true
     }
   ],
@@ -2309,6 +2337,28 @@
         "No important point from the source is missing",
         "Entries are brief enough to scan but specific enough to be useful"
       ]
+    },
+    {
+      "type_key": "list",
+      "voice": "A precise, faithful collator who keeps what the source lists in its own words and order without turning it into tasks.",
+      "rules": [
+        "Always open with a level-1 Markdown title (# ...) ascertainable from the source; use the source's own name for the set when it gives one, otherwise derive a short literal title from the items",
+        "A subtitle is optional: add at most one italic line (*...*) directly under the title only when it adds useful context such as the source, scope, or occasion",
+        "Keep items in the order the source gives them, especially rankings, sequences, and stages",
+        "Preserve the source's own wording for each item; do not rewrite entries as imperatives or action items",
+        "Never add checkboxes, completion status, owners, priorities, or due dates",
+        "Use numbered items when order matters and bullet points otherwise; show hierarchy with two-space nested list items in GitHub-Flavored Markdown",
+        "Omit preamble and closing commentary — return only the titled list",
+        "Do not invent items, counts, titles, or groupings the source does not support"
+      ],
+      "output_example": "# Bloom's Taxonomy\n\n*The six levels of the revised taxonomy in order*\n\n1. Remember — retrieve, recall, or recognize knowledge\n2. Understand — explain ideas or concepts\n3. Apply — use information in new situations\n4. Analyze — draw connections among ideas\n5. Evaluate — justify a stand or decision\n6. Create — produce new or original work",
+      "quality_criteria": [
+        "Opens with a level-1 title that is ascertainable from the source; a subtitle appears only when it adds context",
+        "Every item comes from the source and keeps its original meaning and order",
+        "The list contains no checkboxes, owners, deadlines, or task framing",
+        "Nested structure uses GFM list items, not indentation-only paragraphs",
+        "No items were invented or reworded into action verbs"
+      ]
     }
   ],
   "examples": [
@@ -2360,6 +2410,16 @@
       "golden_output": "# Engineering Standup & Release Review\n\n**Date & Time:** 10:00 AM\n**Attendees:** Alex, Priya, and Marcus\n**Topic:** Mobile Release & CMS Webhook Integration\n\n---\n\n### Key Discussion Points\n- **Mobile Release:** The new build published to the internal testing track with zero lint errors (reported by Alex).\n- **CMS Automation:** Discussed adding an automated sync webhook to eliminate manual terminal commands for table updates.\n\n### Decisions Made\n- Deploy the automated sync webhook endpoint today.\n- Execute a 24-hour verification period on Staging before promoting to Production.\n\n### Action Items\n- [ ] Alex: Configure PostgreSQL triggers on the database server.\n- [ ] Priya: Monitor the background job queue latency.",
       "notes": "Tests structured Markdown meeting notes with metadata, discussion, decisions, and action items.",
       "display_order": 30,
+      "is_active": true
+    },
+    {
+      "type_key": "list",
+      "scenario_title": "Bloom's Taxonomy Levels from a Lecture",
+      "sub_mode": "default",
+      "sample_transcript": "Today we'll walk through the six levels of Bloom's taxonomy in order: remember, understand, apply, analyze, evaluate, and create. Remember means recalling facts; understand is explaining ideas; apply is using what you learned in a new situation; analyze is drawing connections between ideas; evaluate is justifying a decision; and create is producing something new.",
+      "golden_output": "# Bloom's Taxonomy\n\n*The six cognitive-process levels from the lecture*\n\n1. Remember — recalling facts or knowledge\n2. Understand — explaining ideas or concepts\n3. Apply — using what you learned in a new situation\n4. Analyze — drawing connections between ideas\n5. Evaluate — justifying a decision or stand\n6. Create — producing something new",
+      "notes": "Tests that a plain list keeps the source's sequence and wording instead of turning items into checkboxes or tasks.",
+      "display_order": 21,
       "is_active": true
     }
   ],
@@ -4099,6 +4159,30 @@
       "description": "Nieman Foundation's analysis of narrative podcast storytelling techniques (Serial, This American Life)",
       "category": null,
       "display_order": 10
+    },
+    {
+      "type_key": "list",
+      "title": "Microsoft Writing Style Guide — Lists",
+      "url": "https://learn.microsoft.com/en-us/style-guide/scannable-content/lists",
+      "description": "Guidance for clear bulleted, numbered, and multilevel lists",
+      "category": null,
+      "display_order": 1
+    },
+    {
+      "type_key": "list",
+      "title": "Plain Language Guidelines",
+      "url": "https://www.plainlanguage.gov/guidelines/",
+      "description": "Clear, scannable organization for lists and short passages",
+      "category": null,
+      "display_order": 2
+    },
+    {
+      "type_key": "list",
+      "title": "Plain Language Guidelines — Design for Reading",
+      "url": "https://www.plainlanguage.gov/guidelines/design/",
+      "description": "Layout and formatting practices that keep list content easy to scan",
+      "category": null,
+      "display_order": 3
     }
   ],
   "dialogue_steps": [
@@ -4289,7 +4373,78 @@
       ]
     }
   ],
-  "taxonomies": [],
+  "taxonomies": [
+    {
+      "taxonomy_tag": "spiritual_dryness_consolation",
+      "label": "Spiritual Dryness, Desolation & Consolation",
+      "description": "Guidance for souls navigating spiritual dryness, aridity, dark nights of sense/spirit, or spiritual sweetness and consolation.",
+      "author_tradition": "carmelite_ignatian",
+      "canonical_sources": [
+        "St. Teresa of Ávila — Interior Castle, Fourth Mansions",
+        "St. John of the Cross — Ascent of Mount Carmel & Dark Night of the Soul",
+        "Jordan Aumann, O.P. — Spiritual Theology, Chapter 10",
+        "St. Ignatius of Loyola — Spiritual Exercises, Rules for the Discernment of Spirits"
+      ]
+    },
+    {
+      "taxonomy_tag": "humility_contrition",
+      "label": "Humility, Self-Knowledge & Contrition",
+      "description": "Foundational interior disposition: approaching God in truth, acknowledging weakness, and repenting with filial trust.",
+      "author_tradition": "teresiana_monastic",
+      "canonical_sources": [
+        "St. Teresa of Ávila — Way of Perfection, Chapter 26",
+        "St. Teresa of Ávila — Interior Castle, First Mansions (Self-Knowledge)",
+        "St. Benedict of Nursia — Rule of St. Benedict, Chapter 7 (The Twelve Steps of Humility)",
+        "Catechism of the Catholic Church, Paragraphs 2559-2561"
+      ]
+    },
+    {
+      "taxonomy_tag": "presence_of_god_daily_labor",
+      "label": "Practice of the Presence of God in Daily Labor",
+      "description": "Habitual, loving conversation with God amid secular occupations, kitchen chores, desk work, and hurried tasks.",
+      "author_tradition": "carmelite_salesian",
+      "canonical_sources": [
+        "Brother Lawrence of the Resurrection — The Practice of the Presence of God",
+        "St. Francis de Sales — Introduction to the Devout Life, Part II",
+        "St. Josemaría Escrivá — The Way & Friends of God (Sanctification of Work)",
+        "Catechism of the Catholic Church, Paragraphs 2659-2660"
+      ]
+    },
+    {
+      "taxonomy_tag": "liturgical_ordinary_feasts",
+      "label": "Roman Liturgical Rhythm & Collects",
+      "description": "Classical Roman Missal collects, seasonal liturgical movements (Advent, Lent, Easter, Ordinary Time), and feast day prayers.",
+      "author_tradition": "roman_liturgical",
+      "canonical_sources": [
+        "The Roman Missal (Third Edition)",
+        "General Instruction of the Roman Missal (GIRM)",
+        "Constitution on the Sacred Liturgy — Sacrosanctum Concilium (Vatican II)",
+        "The Liturgy of the Hours (Christian Prayer)"
+      ]
+    },
+    {
+      "taxonomy_tag": "sacramental_initiation",
+      "label": "Christian Initiation & Sacramental Preparation",
+      "description": "Order of Christian Initiation of Adults (OCIA/RCIA), catechumenal periods, scrutinies, and baptismal promises.",
+      "author_tradition": "pastoral_liturgical",
+      "canonical_sources": [
+        "Order of Christian Initiation of Adults (ICEL / USCCB)",
+        "National Directory for Catechesis (USCCB)",
+        "Catechism of the Catholic Church, Paragraphs 1212-1321 (Sacraments of Initiation)"
+      ]
+    },
+    {
+      "taxonomy_tag": "marian_devotion_intercession",
+      "label": "Marian Devotion & Saints Intercession",
+      "description": "Filial devotion to the Mother of God (Ad Jesum per Mariam), litanies, and communion of saints.",
+      "author_tradition": "patristic_catholic",
+      "canonical_sources": [
+        "Dogmatic Constitution on the Church — Lumen Gentium, Chapter VIII (Vatican II)",
+        "St. Louis de Montfort — True Devotion to the Blessed Virgin Mary",
+        "Catechism of the Catholic Church, Paragraphs 963-975, 2673-2679"
+      ]
+    }
+  ],
   "ai_providers": [
     {
       "provider_key": "groq",

@@ -2,9 +2,9 @@
 //
 // Why this test exists: AI Configuration → Packs is the ONLY place a user can opt
 // into a self-service pack, because the enable switch lives on the pack card.
-// `music` is a parked product (PROSET_MUSIC_PACK_ENABLED) and `saint` is not
-// ready to ship (Barry, 2026-09-29), so both cards were removed — the Music Pack
-// from the nav drawer too, earlier the same day.
+// `music` is a parked product (PROSET_MUSIC_PACK_ENABLED), so its card was removed
+// — the Music Pack left the nav drawer too, earlier the same day. The Saint Pack
+// shipped on 2026-12-25 and its card is shown again to eligible accounts.
 //
 // What stays in the tree on purpose: the pack catalog entries, the six Saint Pack
 // conversion types, server gating, the /music screen and route, the billing
@@ -23,11 +23,11 @@ const aiConfig = read("app/settings/ai-config.tsx");
 const i18n = read("lib/i18n.tsx");
 const catalog = read("shared/self-service-modules.ts");
 
-test("AI Configuration hides the parked Music Pack and the unshipped Saint Pack", () => {
+test("AI Configuration hides the parked Music Pack and shows the shipped Saint Pack", () => {
   const list = aiConfig.match(/const PACKS_HIDDEN_FROM_AI_CONFIG = \[([^\]]*)\] as const/);
   assert.ok(list, "expected the hidden-pack list to be a named const constant in ai-config.tsx");
   const hidden = [...list[1].matchAll(/"([a-z]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(hidden, ["music", "saint"], "both unshipped packs must be hidden");
+  assert.deepEqual(hidden, ["music"], "only the parked Music Pack stays hidden");
   assert.match(
     aiConfig,
     /!packsHiddenFor\(user\?\.role\)\.includes\(m\?\.moduleName \?\? ""\)/,

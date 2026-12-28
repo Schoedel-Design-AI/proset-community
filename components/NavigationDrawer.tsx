@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "@/lib/haptics";
 import Colors from "@/constants/colors";
 import { useLanguage } from "@/lib/i18n";
+import { canUseUseCaseLibrary } from "@/lib/use-case-pilot";
 import { useTextScale, sf } from "@/lib/typography";
 import DrawerFeatherIcon, { type DrawerFeatherIconName } from "@/components/DrawerFeatherIcon";
 import Feather from "@react-native-vector-icons/feather/static";
@@ -336,6 +337,15 @@ export default function NavigationDrawer({
                 ts={ts}
                 testID="drawer-files"
               />
+              {canUseUseCaseLibrary(isAdmin ? "admin" : undefined) && (
+                <DrawerItem
+                  icon="copy"
+                  label={t("useCases.launcher" as any)}
+                  onPress={() => handleNav(() => router.push("/?openUseCases=1" as any))}
+                  ts={ts}
+                  testID="drawer-use-cases"
+                />
+              )}
               <DrawerItem
                 icon="cloud"
                 label={t("settings.integrationsSync")}

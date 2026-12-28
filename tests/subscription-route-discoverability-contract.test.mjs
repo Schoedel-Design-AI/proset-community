@@ -173,13 +173,11 @@ test("every settings back arrow goes UP a level, never back through history", as
   }
 });
 
-test("the subscription panel sells AI Credits, not plans", async () => {
+test("the subscription panel sells plans and AI Credits", async () => {
   const panel = stripComments(await read("app/settings/_subscription-panel.tsx"));
-  // Prepaid model (2026-11-26): the panel's product is the one-time AI Credit
-  // pack ladder, rendered for EVERY tier — the old "paying account" split, the
-  // plan-card loop and the demoted Free-tier footnote row all retired with the
-  // subscription. What must hold now: the balance card is always shown, and the
-  // packs are not gated on a plan.
+  // Plans and packs (2026-12-26): the panel routes to /choose-plan for Base and
+  // Pro and still renders the one-time AI Credit pack ladder for every tier.
+  // Packs must never be gated on the plan flag.
   assert.match(
     panel,
     /TOKEN_PACK_IDS\.map\(/,
@@ -190,15 +188,15 @@ test("the subscription panel sells AI Credits, not plans", async () => {
     /language === "es" \? "Créditos de IA" : "AI Credits"/,
     "the balance card must name the currency users are buying",
   );
+  assert.match(
+    panel,
+    /testID="open-plans"/,
+    "the panel must offer the plan entry point",
+  );
   assert.doesNotMatch(
     panel,
     /isPayingAccount \? \(\["base", "pro"\]/,
     "the retired plan table must not come back",
-  );
-  assert.doesNotMatch(
-    panel,
-    /planPurchasesEnabled/,
-    "credit packs must never be gated on the parked plan flag",
   );
   // The pack row's Buy button posts the one-time checkout for that exact pack.
   assert.match(

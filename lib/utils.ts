@@ -71,6 +71,7 @@ export const CONVERSION_COMPLEXITY_MAP: Record<string, ConversionComplexity> = {
   research_questions: "simple",
   summary: "simple",
   todo_list: "simple",
+  list: "simple",
   text_message: "simple",
   freelancer_time_log: "simple",
   quick_research: "simple",
@@ -116,9 +117,9 @@ export type SubscriptionTier = "free" | "base" | "pro";
 export type DisplayTier = SubscriptionTier;
 
 export const TIER_CONVERSION_TYPES: Record<SubscriptionTier, string[]> = {
-  free: ["summary", "bullet_points", "notes", "email", "todo_list", "outline", "quick_research", "text_message", "adhd_plan", "scaffolded_project_plan", "scaffolded_action_items", "freelancer_time_log", "general_request", "github_issue"],
-  base: ["summary", "bullet_points", "notes", "email", "todo_list", "outline", "quick_research", "text_message", "adhd_plan", "scaffolded_project_plan", "scaffolded_action_items", "freelancer_time_log", "action_items", "research_questions", "prompt", "blog_post", "linkedin_post", "podcast_script", "project_plan", "calendar_event", "requirements", "bibliography", "spreadsheet", "video_script", "office_memo", "white_paper", "slide_deck", "general_request", "github_issue"],
-  pro: ["summary", "bullet_points", "notes", "email", "todo_list", "outline", "quick_research", "text_message", "adhd_plan", "scaffolded_project_plan", "scaffolded_action_items", "freelancer_time_log", "action_items", "research_questions", "prompt", "blog_post", "linkedin_post", "podcast_script", "project_plan", "calendar_event", "requirements", "bibliography", "spreadsheet", "video_script", "office_memo", "white_paper", "slide_deck", "general_request", "github_issue"],
+  free: ["summary", "bullet_points", "notes", "email", "todo_list", "list", "outline", "quick_research", "text_message", "adhd_plan", "scaffolded_project_plan", "scaffolded_action_items", "freelancer_time_log", "general_request", "github_issue"],
+  base: ["summary", "bullet_points", "notes", "email", "todo_list", "list", "outline", "quick_research", "text_message", "adhd_plan", "scaffolded_project_plan", "scaffolded_action_items", "freelancer_time_log", "action_items", "research_questions", "prompt", "blog_post", "linkedin_post", "podcast_script", "project_plan", "calendar_event", "requirements", "bibliography", "spreadsheet", "video_script", "office_memo", "white_paper", "slide_deck", "general_request", "github_issue"],
+  pro: ["summary", "bullet_points", "notes", "email", "todo_list", "list", "outline", "quick_research", "text_message", "adhd_plan", "scaffolded_project_plan", "scaffolded_action_items", "freelancer_time_log", "action_items", "research_questions", "prompt", "blog_post", "linkedin_post", "podcast_script", "project_plan", "calendar_event", "requirements", "bibliography", "spreadsheet", "video_script", "office_memo", "white_paper", "slide_deck", "general_request", "github_issue"],
 };
 
 export const FREE_CONVERSION_TYPES = TIER_CONVERSION_TYPES.free;
@@ -193,6 +194,7 @@ export const CONVERSION_TYPES: { value: string; label: string; icon: string; cat
   { value: "office_memo", label: "Office Memo", icon: "file", category: "writing" },
   // Productivity
   { value: "todo_list", label: "To-Do List", icon: "check-square", category: "productivity" },
+  { value: "list", label: "List", icon: "menu", category: "productivity" },
   { value: "action_items", label: "Action Items", icon: "check-circle", category: "productivity" },
   { value: "calendar_event", label: "Calendar Event", icon: "calendar", category: "productivity" },
   { value: "adhd_plan", label: "Plan (Scaffolded)", icon: "target", category: "productivity" },
